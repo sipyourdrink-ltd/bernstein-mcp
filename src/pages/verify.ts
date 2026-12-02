@@ -5,7 +5,7 @@
 // the verdict straight from the link.
 
 import { MAX_BODY_BYTES, MAX_CHAIN_ENTRIES } from "../limits.js";
-import type { ReceiptVerification } from "../verify/receipt.js";
+import { RECEIPT_INDEX_PREFIX, type ReceiptVerification } from "../verify/receipt.js";
 import { KEYS_PATH, type SignedVerdict } from "../verify/attest.js";
 import { renderExplanation, renderLedger } from "./ledger.js";
 import { escapeHtml, page } from "./shell.js";
@@ -133,24 +133,48 @@ function pageExplanation(p: { url: string; servedAt: number; bytes: number }, v:
   return `<ul class="explain">${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`;
 }
 
+const INDEX_URL_MARKER = `${RECEIPT_INDEX_PREFIX} → verify the latest receipt: `;
+
+function receiptIndexBanner(v: ReceiptVerification): { banner: string; isIndex: boolean } {
+  const detail = v.verdict === "unverifiable" ? (v.checks[0]?.detail ?? "") : "";
+  if (!detail.startsWith(RECEIPT_INDEX_PREFIX)) return { banner: "", isIndex: false };
+  if (detail.startsWith(INDEX_URL_MARKER)) {
+    const rawUrl = detail.slice(INDEX_URL_MARKER.length);
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === "https:") {
+        const safe = escapeHtml(rawUrl);
+        return {
+          banner: `<p class="note" role="alert">${escapeHtml(INDEX_URL_MARKER)}<a href="${safe}">${safe}</a></p>`,
+          isIndex: true,
+        };
+      }
+    } catch {
+      // Fall through to plain escaped text if URL parsing fails.
+    }
+  }
+  return { banner: `<p class="note" role="alert">${escapeHtml(detail)}</p>`, isIndex: true };
+}
+
 export function renderVerdict(receipt: string, v: ReceiptVerification, opts: { expected?: string; signed?: SignedVerdict | null } = {}): string {
   const pg = pageOf(receipt, v);
+  const { banner: indexBanner, isIndex } = receiptIndexBanner(v);
   const mismatch =
     opts.expected && v.receipt_sha256 && opts.expected !== v.receipt_sha256
       ? `<p class="note" role="alert">these bytes have digest <code>sha256:${escapeHtml(v.receipt_sha256)}</code>, not the <code>sha256:${escapeHtml(opts.expected)}</code> this address names. the verdict below is for what you pasted.</p>`
       : "";
   const canonical = v.receipt_sha256 ? `/verify/${v.receipt_sha256}` : "/verify";
   return page({
-    title: `${v.verdict} · ${pg ? "page receipt" : "run receipt"}`,
+    title: `${v.verdict} · ${isIndex ? "receipt index" : pg ? "page receipt" : "run receipt"}`,
     description: "Verification ledger for one bernstein run receipt.",
     current: "verify",
     body: `
 <header class="pre"><span class="meta">verified just now · nothing stored</span></header>
-<h1><span>${pg && v.verdict === "valid" ? "this page is <em>the one that was signed</em>." : v.verdict === "valid" ? "every chain <em>recomputes</em>." : v.verdict === "invalid" ? "this receipt <em>does not hold</em>." : "not a receipt the verifier <em>can judge</em>."}</span></h1>
-${mismatch}
+<h1><span>${isIndex ? "this is a <em>receipt index</em>, not a receipt." : pg && v.verdict === "valid" ? "this page is <em>the one that was signed</em>." : v.verdict === "valid" ? "every chain <em>recomputes</em>." : v.verdict === "invalid" ? "this receipt <em>does not hold</em>." : "not a receipt the verifier <em>can judge</em>."}</span></h1>
+${mismatch}${indexBanner}
 <div class="grid">
   <section>
-    ${renderLedger(v, { link: true, runLabel: pg ? `page ${pg.url.replace(/^https:\/\//, "")} · served ${utc(pg.servedAt)}` : undefined })}
+    ${renderLedger(v, { link: true, runLabel: isIndex ? "receipt index · not a run receipt" : pg ? `page ${pg.url.replace(/^https:\/\//, "")} · served ${utc(pg.servedAt)}` : undefined })}
     ${shareLink(receipt, v)}
     ${signedBlock(opts.signed ?? null)}
   </section>

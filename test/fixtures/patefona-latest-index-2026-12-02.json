@@ -1,0 +1,163 @@
+{
+  "jwks_url": "https://patefona.com/.well-known/bernstein-keys.json",
+  "latest": {
+    "date": "2026-12-01",
+    "journal_events": 633,
+    "journal_head": "5ee7646630fa110c36eafe97efb5bab4ee61291f7c70908a0cb7ddf2d35843a8",
+    "jwks_url": "https://patefona.com/.well-known/bernstein-keys.json",
+    "key_id": "patefona-ed25519-20261201",
+    "producer": {
+      "agent": "playout:readaudiotistia-radio",
+      "name": "bernstein-broadcast",
+      "version": "0.1.0"
+    },
+    "receipt_path": "/data/schedule/receipts/eu/2026-12-01.receipt.json",
+    "receipt_sha256": "7de6dfec6b0af19fc9750564ae0d3e417d62e225bf9ba0cfc9679bc18a1fca33",
+    "receipt_type": "https://bernstein.run/attestations/run-receipt/v1",
+    "receipt_url": "https://patefona.com/data/schedule/receipts/eu/2026-12-01.receipt.json",
+    "reconciliation": {
+      "asrun_end_seq": 613,
+      "asrun_entries_for_date": 614,
+      "early": 0,
+      "extra": 403,
+      "late": 1,
+      "missed": 496,
+      "on_time": 210,
+      "scheduled": 707,
+      "short_play": 4,
+      "silence_events": 16,
+      "tolerance_ms": 5000
+    },
+    "run_id": "patefona-eu-2026-12-01",
+    "schema_version": "1.1.0",
+    "scope": "eu",
+    "spine_entries": 8,
+    "spine_head": "sha256:3d256a2b6b29d2af5d74011a8142b22a140c91ce199046e450fce7598fc035bf",
+    "station": "readaudiotistia-radio",
+    "subject_sha256": "55b2dafa540e70114bbc3ed2c62686049ab12aa2445db5b4b845d56b147ae0e1",
+    "verify_url": "https://mcp.bernstein.run/verify/7de6dfec6b0af19fc9750564ae0d3e417d62e225bf9ba0cfc9679bc18a1fca33?from=https%3A%2F%2Fpatefona.com%2Fdata%2Fschedule%2Freceipts%2Feu%2F2026-12-01.receipt.json"
+  },
+  "schema": "patefona.broadcast-receipts/1",
+  "scopes": {
+    "eu": {
+      "date": "2026-12-01",
+      "journal_events": 633,
+      "journal_head": "5ee7646630fa110c36eafe97efb5bab4ee61291f7c70908a0cb7ddf2d35843a8",
+      "jwks_url": "https://patefona.com/.well-known/bernstein-keys.json",
+      "key_id": "patefona-ed25519-20261201",
+      "producer": {
+        "agent": "playout:readaudiotistia-radio",
+        "name": "bernstein-broadcast",
+        "version": "0.1.0"
+      },
+      "receipt_path": "/data/schedule/receipts/eu/2026-12-01.receipt.json",
+      "receipt_sha256": "7de6dfec6b0af19fc9750564ae0d3e417d62e225bf9ba0cfc9679bc18a1fca33",
+      "receipt_type": "https://bernstein.run/attestations/run-receipt/v1",
+      "receipt_url": "https://patefona.com/data/schedule/receipts/eu/2026-12-01.receipt.json",
+      "reconciliation": {
+        "asrun_end_seq": 613,
+        "asrun_entries_for_date": 614,
+        "early": 0,
+        "extra": 403,
+        "late": 1,
+        "missed": 496,
+        "on_time": 210,
+        "scheduled": 707,
+        "short_play": 4,
+        "silence_events": 16,
+        "tolerance_ms": 5000
+      },
+      "run_id": "patefona-eu-2026-12-01",
+      "schema_version": "1.1.0",
+      "scope": "eu",
+      "spine_entries": 8,
+      "spine_head": "sha256:3d256a2b6b29d2af5d74011a8142b22a140c91ce199046e450fce7598fc035bf",
+      "station": "readaudiotistia-radio",
+      "subject_sha256": "55b2dafa540e70114bbc3ed2c62686049ab12aa2445db5b4b845d56b147ae0e1",
+      "verify_url": "https://mcp.bernstein.run/verify/7de6dfec6b0af19fc9750564ae0d3e417d62e225bf9ba0cfc9679bc18a1fca33?from=https%3A%2F%2Fpatefona.com%2Fdata%2Fschedule%2Freceipts%2Feu%2F2026-12-01.receipt.json"
+    },
+    "kids": {
+      "date": "2026-11-30",
+      "journal_events": 243,
+      "journal_head": "b69eac3ece48c2fff277ecf72c7a7d5f1de6d67986b3ef0bdfb758c9b1f7cb10",
+      "jwks_url": "https://patefona.com/.well-known/bernstein-keys.json",
+      "key_id": "patefona-ed25519-20261201",
+      "producer": {
+        "agent": "playout:readaudiotistia-radio-kids",
+        "name": "bernstein-broadcast",
+        "version": "0.1.0"
+      },
+      "receipt_path": "/data/schedule/receipts/kids/2026-11-30.receipt.json",
+      "receipt_sha256": "c4b77a3b60f654059a72617b29ceb3bcd381a6e48f64d29e1dab5a334b06f72f",
+      "receipt_type": "https://bernstein.run/attestations/run-receipt/v1",
+      "receipt_url": "https://patefona.com/data/schedule/receipts/kids/2026-11-30.receipt.json",
+      "reconciliation": {
+        "asrun_end_seq": 151,
+        "asrun_entries_for_date": 152,
+        "early": 0,
+        "extra": 54,
+        "late": 1,
+        "missed": 588,
+        "on_time": 97,
+        "scheduled": 686,
+        "short_play": 31,
+        "silence_events": 88,
+        "tolerance_ms": 5000
+      },
+      "run_id": "patefona-kids-2026-11-30",
+      "schema_version": "1.1.0",
+      "scope": "kids",
+      "spine_entries": 7,
+      "spine_head": "sha256:1a75844eb09c96c6bacd2f77744af9b69843472d362b7a5b3f496335c54959f4",
+      "station": "readaudiotistia-radio-kids",
+      "subject_sha256": "416731e09373ef3487d064392e0460999c0839853397b447014bca7e82160acf",
+      "verify_url": "https://mcp.bernstein.run/verify/c4b77a3b60f654059a72617b29ceb3bcd381a6e48f64d29e1dab5a334b06f72f?from=https%3A%2F%2Fpatefona.com%2Fdata%2Fschedule%2Freceipts%2Fkids%2F2026-11-30.receipt.json"
+    },
+    "world": {
+      "date": "2026-12-01",
+      "journal_events": 643,
+      "journal_head": "279bf00d3876e10599cd6bfed9ffe8b6baeb5bc0daa3d952348b9ea535d82b92",
+      "jwks_url": "https://patefona.com/.well-known/bernstein-keys.json",
+      "key_id": "patefona-ed25519-20261201",
+      "producer": {
+        "agent": "playout:readaudiotistia-radio",
+        "name": "bernstein-broadcast",
+        "version": "0.1.0"
+      },
+      "receipt_path": "/data/schedule/receipts/world/2026-12-01.receipt.json",
+      "receipt_sha256": "47d5ddf7275d026bc46636263a548d5ea48ffdb3cf48076fdc471652f9cf5be0",
+      "receipt_type": "https://bernstein.run/attestations/run-receipt/v1",
+      "receipt_url": "https://patefona.com/data/schedule/receipts/world/2026-12-01.receipt.json",
+      "reconciliation": {
+        "asrun_end_seq": 591,
+        "asrun_entries_for_date": 592,
+        "early": 0,
+        "extra": 385,
+        "late": 1,
+        "missed": 479,
+        "on_time": 206,
+        "scheduled": 686,
+        "short_play": 11,
+        "silence_events": 48,
+        "tolerance_ms": 5000
+      },
+      "run_id": "patefona-world-2026-12-01",
+      "schema_version": "1.1.0",
+      "scope": "world",
+      "spine_entries": 8,
+      "spine_head": "sha256:29acce117c4d534a5b34b54a81b801402d2338a45e33abd96de7d4ff849c54b4",
+      "station": "readaudiotistia-radio",
+      "subject_sha256": "4503d74bff093ca6216af7c77c3556d6a1d0a3ad850105e28d5df68b223e92c5",
+      "verify_url": "https://mcp.bernstein.run/verify/47d5ddf7275d026bc46636263a548d5ea48ffdb3cf48076fdc471652f9cf5be0?from=https%3A%2F%2Fpatefona.com%2Fdata%2Fschedule%2Freceipts%2Fworld%2F2026-12-01.receipt.json"
+    }
+  },
+  "updated_at": "2026-12-02T00:44:04Z",
+  "verifier": {
+    "mcp_endpoint": "https://mcp.bernstein.run/mcp",
+    "tools": [
+      "verify_receipt",
+      "verify_chain"
+    ],
+    "web_origin": "https://mcp.bernstein.run"
+  }
+}

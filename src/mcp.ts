@@ -8,7 +8,7 @@ import { MAX_BODY_BYTES, MAX_CHAIN_ENTRIES, MAX_TRACE_RECORDS, parseJsonWithDept
 import { explainReceipt } from "./verify/explain.js";
 import { fromParsed, type JsonValue, type JsonObject } from "./verify/pyjson.js";
 import { verifyReceiptBounded } from "./verify/bounded.js";
-import { CHECK_ORDER, parseChainText, producerFamily, verifyChain, type ChainVerification } from "./verify/receipt.js";
+import { CHECK_ORDER, RECEIPT_INDEX_PREFIX, parseChainText, producerFamily, verifyChain, type ChainVerification } from "./verify/receipt.js";
 import { KEYS_PATH, signVerdict, VERIFIER_URL, type Signer } from "./verify/attest.js";
 import { verifyTraceRecord, TRACE_CHECK_ORDER } from "./verify/trace/record.js";
 import { verifyAgentManifest, MANIFEST_CHECK_ORDER } from "./verify/manifest/verify.js";
@@ -199,6 +199,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
       }
       const lossy = v.input_form === "object" && v.verdict === "invalid" && v.failing_check !== "signature";
       const signed = opts.signer ? await signVerdict(v, opts.signer, BERNSTEIN_VERSION) : null;
+      const indexDetail = v.verdict === "unverifiable" && v.checks[0]?.detail.startsWith(RECEIPT_INDEX_PREFIX) ? v.checks[0].detail : null;
       return reply({
         verdict: v.verdict,
         failing_check: v.failing_check,
@@ -209,9 +210,11 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         verify_url: v.summary ? `${VERIFIER_URL}/verify/${v.receipt_sha256}` : null,
         signed_verdict: signed,
         keys_url: `${VERIFIER_URL}${KEYS_PATH}`,
-        note: lossy
-          ? "Passed as a parsed object: number spelling (1 vs 1.0, -0.0) is lost. If the file verifies locally, pass its contents as a string."
-          : null,
+        note: indexDetail
+          ? indexDetail
+          : lossy
+            ? "Passed as a parsed object: number spelling (1 vs 1.0, -0.0) is lost. If the file verifies locally, pass its contents as a string."
+            : null,
       });
     },
   );
