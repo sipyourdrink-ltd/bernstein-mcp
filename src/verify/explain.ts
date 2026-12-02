@@ -38,6 +38,9 @@ export function explainReceipt(v: ReceiptVerification): string {
     if (detail.startsWith(RECEIPT_INDEX_PREFIX)) {
       lines.push(detail);
       lines.push("Nothing was fetched or recomputed.");
+      if (detail !== RECEIPT_INDEX_PREFIX) {
+        lines.push("Pointer read from an unsigned index; open it to verify the receipt bytes.");
+      }
       return lines.join("\n");
     }
     lines.push(`This is not something the verifier can judge: ${detail}.`);

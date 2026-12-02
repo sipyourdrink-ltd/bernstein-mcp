@@ -16,9 +16,13 @@ import { JsonNumber, fromParsed, jcs, parseJson, pyDumps, utf8, type JsonObject,
 export const RECEIPT_TYPE = "https://bernstein.run/attestations/run-receipt/v1";
 export const PAYLOAD_TYPE = "application/vnd.bernstein.run-receipt+json";
 export const RECEIPT_INDEX_PREFIX = "This is a receipt index, not a receipt";
+export const MAX_POINTER_URL_LENGTH = 2048;
 const RECEIPT_INDEX_SCHEMA_PREFIX = "patefona.broadcast-receipts/";
 const VERIFIER_ORIGIN = "https://mcp.bernstein.run";
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const OWN_VERIFY_PATH_RE = /^\/verify(?:\/([0-9a-f]{64}))?$/;
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
+const UNSAFE_URL_CHARS_RE = /[\s\u0000-\u0020\u007f-\u009f]/;
 const SCHEMA_VERSIONS = new Set(["1.0.0", "1.1.0"]);
 const HASH_PROFILE_LEGACY = "py-json-v1";
 const HASH_PROFILE_JCS_V2 = "jcs-v2";
@@ -105,25 +109,78 @@ function asInt(v: JsonValue | undefined): number | null {
   return v instanceof JsonNumber && v.isInteger ? v.value : null;
 }
 
-function httpsUrl(raw: string): string | null {
-  if (!raw) return null;
+function cleanHttpsUrl(raw: string): string | null {
+  if (!raw || raw.length > MAX_POINTER_URL_LENGTH || UNSAFE_URL_CHARS_RE.test(raw)) return null;
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === "https:" ? raw : null;
+    if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") return null;
+    const href = parsed.href;
+    if (href.length > MAX_POINTER_URL_LENGTH || UNSAFE_URL_CHARS_RE.test(href)) return null;
+    return href;
   } catch {
     return null;
   }
 }
 
+/**
+ * Validate and rebuild a verifier pointer URL strictly on `VERIFIER_ORIGIN`
+ * (`/verify` or `/verify/<64-hex>`, optionally with `?from=<https-url>` or
+ * `?r=<base64url>`). Never echoes the raw input string; returns null on any
+ * off-host origin, unexpected path/query/fragment, whitespace/control char,
+ * or over-long result.
+ */
+export function rebuildOwnVerifyUrl(raw: string): string | null {
+  if (!raw || raw.length > MAX_POINTER_URL_LENGTH || UNSAFE_URL_CHARS_RE.test(raw)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    parsed.origin !== VERIFIER_ORIGIN ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.hash !== ""
+  ) {
+    return null;
+  }
+  const match = OWN_VERIFY_PATH_RE.exec(parsed.pathname);
+  if (!match) return null;
+  const path = match[1] ? `/verify/${match[1]}` : "/verify";
+
+  let query = "";
+  if (parsed.search !== "") {
+    const params = [...parsed.searchParams.entries()];
+    if (params.length !== 1) return null;
+    const [key, value] = params[0];
+    if (key === "from") {
+      const cleanFrom = cleanHttpsUrl(value);
+      if (!cleanFrom) return null;
+      query = `?from=${encodeURIComponent(cleanFrom)}`;
+    } else if (key === "r") {
+      if (!value || !BASE64URL_RE.test(value)) return null;
+      query = `?r=${value}`;
+    } else {
+      return null;
+    }
+  }
+
+  const rebuilt = new URL(`${VERIFIER_ORIGIN}${path}${query}`).href;
+  if (rebuilt.length > MAX_POINTER_URL_LENGTH || UNSAFE_URL_CHARS_RE.test(rebuilt)) return null;
+  return rebuilt;
+}
+
 function candidateIndexVerifyUrl(entry: JsonObject): string | null {
-  const direct = httpsUrl(asString(entry["verify_url"]));
+  const direct = rebuildOwnVerifyUrl(asString(entry["verify_url"]));
   if (direct) return direct;
-  const receiptUrl = httpsUrl(asString(entry["receipt_url"]));
+  const receiptUrl = cleanHttpsUrl(asString(entry["receipt_url"]));
   if (!receiptUrl) return null;
   const digest = asString(entry["receipt_sha256"]);
-  return SHA256_HEX_RE.test(digest)
+  const candidate = SHA256_HEX_RE.test(digest)
     ? `${VERIFIER_ORIGIN}/verify/${digest}?from=${encodeURIComponent(receiptUrl)}`
     : `${VERIFIER_ORIGIN}/verify?from=${encodeURIComponent(receiptUrl)}`;
+  return rebuildOwnVerifyUrl(candidate);
 }
 
 function hasIndexUrlField(entry: JsonObject): boolean {
@@ -146,8 +203,8 @@ function detectReceiptIndexProblem(receipt: JsonObject): string | null {
   scopeEntries.sort((a, b) => {
     const dateA = asString(a[1]["date"]);
     const dateB = asString(b[1]["date"]);
-    if (dateA !== dateB) return dateB.localeCompare(dateA);
-    return a[0].localeCompare(b[0]);
+    if (dateA !== dateB) return dateA < dateB ? 1 : -1;
+    return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
   });
 
   const hasUrlIndicator =

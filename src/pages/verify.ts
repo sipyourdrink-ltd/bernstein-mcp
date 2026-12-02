@@ -5,7 +5,7 @@
 // the verdict straight from the link.
 
 import { MAX_BODY_BYTES, MAX_CHAIN_ENTRIES } from "../limits.js";
-import { RECEIPT_INDEX_PREFIX, type ReceiptVerification } from "../verify/receipt.js";
+import { RECEIPT_INDEX_PREFIX, rebuildOwnVerifyUrl, type ReceiptVerification } from "../verify/receipt.js";
 import { KEYS_PATH, type SignedVerdict } from "../verify/attest.js";
 import { renderExplanation, renderLedger } from "./ledger.js";
 import { escapeHtml, page } from "./shell.js";
@@ -139,19 +139,15 @@ function receiptIndexBanner(v: ReceiptVerification): { banner: string; isIndex: 
   const detail = v.verdict === "unverifiable" ? (v.checks[0]?.detail ?? "") : "";
   if (!detail.startsWith(RECEIPT_INDEX_PREFIX)) return { banner: "", isIndex: false };
   if (detail.startsWith(INDEX_URL_MARKER)) {
-    const rawUrl = detail.slice(INDEX_URL_MARKER.length);
-    try {
-      const parsed = new URL(rawUrl);
-      if (parsed.protocol === "https:") {
-        const safe = escapeHtml(rawUrl);
-        return {
-          banner: `<p class="note" role="alert">${escapeHtml(INDEX_URL_MARKER)}<a href="${safe}">${safe}</a></p>`,
-          isIndex: true,
-        };
-      }
-    } catch {
-      // Fall through to plain escaped text if URL parsing fails.
+    const rebuilt = rebuildOwnVerifyUrl(detail.slice(INDEX_URL_MARKER.length));
+    if (rebuilt) {
+      const safe = escapeHtml(rebuilt);
+      return {
+        banner: `<p class="note" role="alert">${escapeHtml(INDEX_URL_MARKER)}<a href="${safe}">${safe}</a></p>`,
+        isIndex: true,
+      };
     }
+    return { banner: `<p class="note" role="alert">${escapeHtml(RECEIPT_INDEX_PREFIX)}</p>`, isIndex: true };
   }
   return { banner: `<p class="note" role="alert">${escapeHtml(detail)}</p>`, isIndex: true };
 }
