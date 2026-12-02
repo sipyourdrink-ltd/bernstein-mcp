@@ -15,6 +15,10 @@ import { JsonNumber, fromParsed, jcs, parseJson, pyDumps, utf8, type JsonObject,
 
 export const RECEIPT_TYPE = "https://bernstein.run/attestations/run-receipt/v1";
 export const PAYLOAD_TYPE = "application/vnd.bernstein.run-receipt+json";
+export const RECEIPT_INDEX_PREFIX = "This is a receipt index, not a receipt";
+const RECEIPT_INDEX_SCHEMA_PREFIX = "patefona.broadcast-receipts/";
+const VERIFIER_ORIGIN = "https://mcp.bernstein.run";
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const SCHEMA_VERSIONS = new Set(["1.0.0", "1.1.0"]);
 const HASH_PROFILE_LEGACY = "py-json-v1";
 const HASH_PROFILE_JCS_V2 = "jcs-v2";
@@ -99,6 +103,69 @@ function asString(v: JsonValue | undefined): string {
 
 function asInt(v: JsonValue | undefined): number | null {
   return v instanceof JsonNumber && v.isInteger ? v.value : null;
+}
+
+function httpsUrl(raw: string): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function candidateIndexVerifyUrl(entry: JsonObject): string | null {
+  const direct = httpsUrl(asString(entry["verify_url"]));
+  if (direct) return direct;
+  const receiptUrl = httpsUrl(asString(entry["receipt_url"]));
+  if (!receiptUrl) return null;
+  const digest = asString(entry["receipt_sha256"]);
+  return SHA256_HEX_RE.test(digest)
+    ? `${VERIFIER_ORIGIN}/verify/${digest}?from=${encodeURIComponent(receiptUrl)}`
+    : `${VERIFIER_ORIGIN}/verify?from=${encodeURIComponent(receiptUrl)}`;
+}
+
+function hasIndexUrlField(entry: JsonObject): boolean {
+  return Boolean(asString(entry["verify_url"]) || asString(entry["receipt_url"]));
+}
+
+/**
+ * When a JSON object has no top-level `run_id` and carries a receipt-index
+ * schema (`patefona.broadcast-receipts/*`) or a `receipt_url` / `verify_url`
+ * at top level, in `latest`, or in `scopes.*`, return the index hint message
+ * without fetching anything; otherwise return null.
+ */
+function detectReceiptIndexProblem(receipt: JsonObject): string | null {
+  const isIndexSchema = asString(receipt["schema"]).startsWith(RECEIPT_INDEX_SCHEMA_PREFIX);
+  const latest = isObject(receipt["latest"]) ? receipt["latest"] : null;
+  const scopesObj = isObject(receipt["scopes"]) ? receipt["scopes"] : null;
+  const scopeEntries: [string, JsonObject][] = scopesObj
+    ? Object.entries(scopesObj).filter((pair): pair is [string, JsonObject] => isObject(pair[1]))
+    : [];
+  scopeEntries.sort((a, b) => {
+    const dateA = asString(a[1]["date"]);
+    const dateB = asString(b[1]["date"]);
+    if (dateA !== dateB) return dateB.localeCompare(dateA);
+    return a[0].localeCompare(b[0]);
+  });
+
+  const hasUrlIndicator =
+    hasIndexUrlField(receipt) ||
+    (latest !== null && hasIndexUrlField(latest)) ||
+    scopeEntries.some(([, s]) => hasIndexUrlField(s));
+  if (!isIndexSchema && !hasUrlIndicator) return null;
+
+  const candidates: JsonObject[] = [];
+  if (latest) candidates.push(latest);
+  candidates.push(receipt);
+  for (const [, s] of scopeEntries) candidates.push(s);
+
+  for (const candidate of candidates) {
+    const verifyUrl = candidateIndexVerifyUrl(candidate);
+    if (verifyUrl) return `${RECEIPT_INDEX_PREFIX} → verify the latest receipt: ${verifyUrl}`;
+  }
+  return RECEIPT_INDEX_PREFIX;
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
@@ -226,7 +293,7 @@ export async function verifyReceipt(input: string | unknown): Promise<ReceiptVer
   const spine = receipt["spine"];
   const signing = receipt["signing"];
   const schemaProblem = !runId
-    ? "receipt.run_id missing"
+    ? (detectReceiptIndexProblem(receipt) ?? "receipt.run_id missing")
     : receipt["receipt_type"] !== RECEIPT_TYPE
       ? `unexpected receipt_type ${JSON.stringify(receipt["receipt_type"] ?? null)}`
       : !SCHEMA_VERSIONS.has(schemaVersion)

@@ -2,7 +2,7 @@
 // explain_receipt tool and the /verify page. No new facts: everything
 // here is read off the ReceiptVerification.
 
-import type { ReceiptSummary, ReceiptVerification } from "./receipt.js";
+import { RECEIPT_INDEX_PREFIX, type ReceiptSummary, type ReceiptVerification } from "./receipt.js";
 
 const AGENT_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex CLI" };
 
@@ -35,6 +35,11 @@ export function explainReceipt(v: ReceiptVerification): string {
 
   if (v.verdict === "unverifiable") {
     const detail = v.checks[0]?.detail ?? "";
+    if (detail.startsWith(RECEIPT_INDEX_PREFIX)) {
+      lines.push(detail);
+      lines.push("Nothing was fetched or recomputed.");
+      return lines.join("\n");
+    }
     lines.push(`This is not something the verifier can judge: ${detail}.`);
     lines.push("Nothing was recomputed. A bernstein run receipt is the JSON that `bernstein run-receipt` writes; pass that file's contents.");
     return lines.join("\n");
