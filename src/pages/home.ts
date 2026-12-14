@@ -10,7 +10,7 @@ import { escapeHtml, page } from "./shell.js";
 const INSTALL = {
   claude: "claude mcp add --transport http bernstein https://mcp.bernstein.run/mcp",
   json: '{ "mcpServers": { "bernstein": { "type": "http", "url": "https://mcp.bernstein.run/mcp" } } }',
-  curl: `curl -s https://mcp.bernstein.run/mcp -H 'content-type: application/json' -H 'accept: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
+  curl: `curl -s https://mcp.bernstein.run/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
 };
 
 const TOOLS: [string, string][] = [
@@ -18,6 +18,8 @@ const TOOLS: [string, string][] = [
   ["explain_receipt", "the same verification, narrated: what the run recorded, where it diverges, what the result does and does not prove."],
   ["verify_chain", "walk journal rows, lineage entries or audit events on their own and name the first broken link."],
   ["verify_trace_record", "TRACE v0.2 conformance checks on one Trust Record: schema, signature with the key it carries, and every profile rule. stateless, no account."],
+  ["trace_verify_record", "check an Ed25519 TRACE v0.2 record with an optional trusted public key and freshness limits."],
+  ["verify_agent_manifest", "check an agent manifest and optionally confirm a Trust Record cites its digest."],
   ["verify_delegation_chain", "walk a set of Trust Records from the leaf to the root and classify the delegation chain: verified, provenance-invalid, authorization-invalid or unverifiable."],
   ["explain_trace_mapping", "how a bernstein run maps onto a TRACE v0.2 Trust Record, claim by claim; pass a receipt to fill in what its journal answers."],
   ["list_presets", "the compliance presets this release ships and the switches each one turns on."],

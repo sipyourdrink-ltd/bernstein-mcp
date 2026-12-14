@@ -22,6 +22,7 @@ claude mcp add --transport http bernstein https://mcp.bernstein.run/mcp
 | `explain_receipt` | the same verification, narrated: what the run recorded, where it diverges, what the result does and does not prove |
 | `verify_chain` | walks journal rows, lineage entries or audit events on their own (pass the file text for byte-exact rows); names the first broken link |
 | `verify_trace_record` | TRACE v0.2 conformance checks on one Trust Record, stateless, no account: vendored schema, profile rules, the embedded signature with the key in `cnf.jwk` (EdDSA, ES256, ES384); `record_sha256` is the RFC 8785 digest a child hop links to |
+| `trace_verify_record` | checks an Ed25519 TRACE v0.2 record with optional caller-supplied public key and freshness limits. An embedded key alone establishes internal consistency. |
 | `verify_delegation_chain` | walks a set of Trust Records from the leaf to the root and classifies the chain (`verified`, `provenance-invalid`, `authorization-invalid`, `unverifiable`) with the same codes as the delegation-link corpus |
 | `verify_agent_manifest` | stateless check of a signed agent manifest (v0.2 COSE envelope): vendored schema, profile, canonicalization, embedded signature (Ed25519, P-256, P-384); optional trust record cross-check via `references[]`; verdicts `valid` / `invalid` / `unverifiable` |
 | `explain_trace_mapping` | how a bernstein run maps onto a TRACE v0.2 Trust Record, claim by claim; pass a receipt to fill in what its journal answers |
@@ -62,10 +63,14 @@ bytes at this time* — nothing about the receipt's producer.
 `bernstein-attest` turns a Claude Code or Codex CLI session into a signed run receipt that this server verifies.
 
 ```bash
-npx bernstein-attest init          # registers hooks for both agents (user scope); --claude-code / --codex / --project to narrow
-bernstein-attest link              # verify link + one Markdown line for a PR description
-bernstein-attest verify .bernstein/receipts/<session>.json
+npx bernstein-attest init          # registers hooks for both agents in user scope
+# Start a new session and finish a turn that uses a tool.
+npx bernstein-attest link          # prints the latest link and a Markdown line
+npx bernstein-attest verify .bernstein/receipts/SESSION_ID.json
 ```
+
+Use `--claude-code`, `--codex` or `--project` with `init` to narrow the scope.
+Replace `SESSION_ID` with the session ID printed in the receipt path at the end of the turn.
 
 Codex runs project hooks only after they are trusted once with `/hooks` in an interactive session; `codex exec` skips untrusted hooks without printing anything. With `--project`, Claude Code hooks go to `.claude/settings.local.json` and Codex hooks to `.codex/hooks.json`; both name the bundle under your home directory, so keep `.codex/hooks.json` out of version control.
 
