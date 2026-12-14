@@ -19,7 +19,7 @@ const TOOLS: [string, string][] = [
   ["verify_chain", "walk journal rows, lineage entries or audit events on their own and name the first broken link."],
   ["verify_trace_record", "TRACE v0.2 conformance checks on one Trust Record: schema, signature with the key it carries, and every profile rule. stateless, no account."],
   ["trace_verify_record", "check an Ed25519 TRACE v0.2 record with an optional trusted public key and freshness limits."],
-  ["verify_agent_manifest", "check an agent manifest and optionally confirm a Trust Record cites its digest."],
+  ["verify_agent_manifest", "check an agent manifest and optionally confirm a Trust Record cites its digest. Manifest signature verification is unavailable in this build."],
   ["verify_delegation_chain", "walk a set of Trust Records from the leaf to the root and classify the delegation chain: verified, provenance-invalid, authorization-invalid or unverifiable."],
   ["explain_trace_mapping", "how a bernstein run maps onto a TRACE v0.2 Trust Record, claim by claim; pass a receipt to fill in what its journal answers."],
   ["list_presets", "the compliance presets this release ships and the switches each one turns on."],
