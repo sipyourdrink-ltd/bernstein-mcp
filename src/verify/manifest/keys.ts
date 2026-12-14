@@ -1,4 +1,4 @@
-// Key extraction from Agent Manifest v0.2 COSE protected header.
+// Key identifiers in the Agent Manifest v0.2 COSE protected header.
 //
 // The COSE envelope carries the algorithm (alg, label 1) and key identifier
 // (kid, label 4) in the protected header. The kid is the SHA-256 of the
@@ -166,7 +166,7 @@ async function importPublicKey(key: SupportedKey): Promise<CryptoKey> {
 export type SignatureOutcome = { outcome: "ok" | "fail" | "unverifiable"; detail: string };
 
 /**
- * Verify a COSE signature entry against the embedded key.
+ * Verify a COSE signature entry if the caller supplies a key.
  */
 export async function verifyCoseSignature(
   alg: number,
@@ -195,7 +195,7 @@ export async function verifyCoseSignature(
   }
 
   if (!embeddedKey) {
-    return { outcome: "unverifiable", detail: "no key embedded in manifest; signature cannot be verified" };
+    return { outcome: "unverifiable", detail: "no verification key available for this manifest" };
   }
 
   try {

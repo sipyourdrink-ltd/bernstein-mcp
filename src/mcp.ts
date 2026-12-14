@@ -410,6 +410,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
       description:
         "Check the manifest schema, profile and version. Optionally check whether a TRACE Trust Record cites its digest. " +
         "Manifest signature verification is unavailable in this build. A matching digest alone cannot authenticate the issuer. " +
+        "A failed check yields invalid and names the first failure. Otherwise the verdict is unverifiable. " +
         "The digest is SHA-256 over the COSE payload bytes (or RFC 8785 canonical JSON for object input). Nothing is fetched.",
       inputSchema: {
         manifest: z

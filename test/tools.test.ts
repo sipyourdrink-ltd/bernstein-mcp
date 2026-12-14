@@ -63,10 +63,12 @@ describe("tools/list", () => {
 });
 
 describe("verify_agent_manifest", () => {
-  it("reports the digest of an unsigned example and identifies its signature as unverifiable", async () => {
+  it("reports the version failure and unavailable signature of the unsigned v0.1 example", async () => {
     const manifest = JSON.parse(vectorText("manifest/level0-software-only"));
     const out = await call("verify_agent_manifest", { manifest });
-    expect(out.verdict).toBe("unverifiable");
+    expect(out.verdict).toBe("invalid");
+    expect(out.failing_check).toBe("version");
+    expect(out.note).toContain("Manifest signature verification is unavailable");
     expect(out.manifest_sha256).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(out.checks).toContainEqual(expect.objectContaining({ name: "signature", outcome: "unverifiable" }));
   });
