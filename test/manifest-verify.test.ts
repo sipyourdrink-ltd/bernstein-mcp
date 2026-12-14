@@ -1,13 +1,12 @@
 /// <reference types="node" />
-// verify_agent_manifest: stateless check of a signed agent manifest.
+// Manifest checks against the bundled unsigned examples.
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { verifyAgentManifest } from "../src/verify/manifest/verify.js";
 import { validateManifest } from "../src/verify/manifest/schema.js";
-import { payloadDigest } from "../src/verify/manifest/canon.js";
-
+import { decodeCosePayload, payloadDigest } from "../src/verify/manifest/canon.js";
 
 function readVector(name: string) {
   return JSON.parse(readFileSync(join(process.cwd(), "vectors", "manifest", `${name}.json`), "utf-8"));
@@ -29,8 +28,6 @@ describe("schema (vendored agent-manifest.schema.json)", () => {
   });
 });
 
-import { decodeCosePayload } from "../src/verify/manifest/canon.js";
-
 describe("COSE helpers", () => {
   it("decodeCosePayload throws on non-COSE input", () => {
     expect(() => decodeCosePayload(new TextEncoder().encode("{}"))).toThrow();
@@ -38,12 +35,6 @@ describe("COSE helpers", () => {
 });
 
 describe("verifyAgentManifest", () => {
-  // We need a COSE-signed envelope to test signature verification.
-  // Since upstream examples are unsigned JSON, we'll test the JSON object path
-  // and the error paths. For COSE tests, we need to generate a signed envelope
-  // using the Python reference implementation. For now, test the logic that
-  // works with JSON object input.
-
   it("runs the checks in the documented order for JSON object input", async () => {
     const v = await verifyAgentManifest(readVector("level0-software-only"));
     expect(v.checks.map((c) => c.name)).toEqual([
@@ -59,35 +50,41 @@ describe("verifyAgentManifest", () => {
     ]);
   });
 
-  it("every upstream example manifest → the verdict upstream manifest verify documents for it (parity)", async () => {
-    // The upstream examples are unsigned JSON payloads. Verifying them as
-    // JSON objects (not COSE envelopes) should yield "unverifiable" because
-    // there's no COSE envelope to verify. This is the parity with the
-    // reference: the reference's `manifest verify` on an unsigned JSON
-    // returns UNVERIFIABLE (or SIGNATURE_MISSING for v0.1).
-    for (const name of ["level0-software-only", "level1-tpm-attested"]) {
+  it.each(["level0-software-only", "level1-tpm-attested"])(
+    "%s fails the v0.2 version check while its signature remains unverifiable",
+    async (name) => {
       const v = await verifyAgentManifest(readVector(name));
-      expect(v.verdict).toBe("unverifiable");
-      expect(v.failing_check).toBeNull();
+      expect(v.verdict).toBe("invalid");
+      expect(v.failing_check).toBe("version");
       expect(v.checks.find((c) => c.name === "signature")?.outcome).toBe("unverifiable");
       expect(v.checks.find((c) => c.name === "schema")?.outcome).toBe("ok");
       expect(v.checks.find((c) => c.name === "profile")?.outcome).toBe("ok");
-      expect(v.checks.find((c) => c.name === "version")?.outcome).toBe("fail"); // these are v0.1
+      expect(v.checks.find((c) => c.name === "version")?.outcome).toBe("fail");
+      expect(v.note).toContain("Manifest signature verification is unavailable");
     }
+  );
+
+  it("reports why a JSON object cannot supply a COSE signature", async () => {
+    const v = await verifyAgentManifest(readVector("level0-software-only"));
+    expect(v.checks.find((c) => c.name === "signature")).toMatchObject({
+      outcome: "unverifiable",
+      detail: expect.stringContaining("no COSE envelope"),
+    });
+    expect(v.note).toContain("A matching digest cannot authenticate the issuer");
   });
 
-  it("one byte changed in a signed field → invalid, signature row fails", async () => {
-    // Can't test without a real COSE envelope. Skip for now - requires
-    // generating a signed envelope with the Python reference.
-    expect(true).toBe(true);
+  it("reports the same digest and signature limitation for JSON text and object input", async () => {
+    const manifest = readVector("level0-software-only");
+    const object = await verifyAgentManifest(manifest);
+    const text = await verifyAgentManifest(JSON.stringify(manifest));
+    expect(text.manifest_sha256).toBe(object.manifest_sha256);
+    expect(text.failing_check).toBe("version");
+    expect(text.verdict).toBe("invalid");
+    expect(text.note).toBe(object.note);
+    expect(text.note).toContain("Manifest signature verification is unavailable");
   });
 
-  it("signature valid but body not canonical per spec → canonicalization row reports it", async () => {
-    // Can't test without a real COSE envelope with non-canonical payload.
-    expect(true).toBe(true);
-  });
-
-  it("record citing this manifest's digest → record row passes; record citing another digest → invalid", async () => {
+  it("reports the digest citation separately from the earlier version failure", async () => {
     const manifest = readVector("level0-software-only");
     const manifestSha256 = payloadDigest(manifest, "sha256");
 
@@ -100,6 +97,9 @@ describe("verifyAgentManifest", () => {
 
     const v1 = await verifyAgentManifest(manifest, trustRecordCites);
     expect(v1.checks.find((c) => c.name === "record_cites_manifest")?.outcome).toBe("ok");
+    expect(v1.verdict).toBe("invalid");
+    expect(v1.failing_check).toBe("version");
+    expect(v1.note).toContain("A matching digest cannot authenticate the issuer");
 
     // Create a trust record that cites a different manifest
     const trustRecordOther = {
@@ -111,16 +111,7 @@ describe("verifyAgentManifest", () => {
     const v2 = await verifyAgentManifest(manifest, trustRecordOther);
     expect(v2.checks.find((c) => c.name === "record_cites_manifest")?.outcome).toBe("fail");
     expect(v2.verdict).toBe("invalid");
-    expect(v2.failing_check).toBe("record_cites_manifest");
-  });
-
-  it("no key embedded / unsupported algorithm → unverifiable, not invalid", async () => {
-    const manifest = readVector("level0-software-only");
-    // JSON object input has no COSE envelope, so signature is unverifiable
-    const v = await verifyAgentManifest(manifest);
-    expect(v.verdict).toBe("unverifiable");
-    expect(v.checks.find((c) => c.name === "signature")?.outcome).toBe("unverifiable");
-    expect(v.note).toContain("embedded key only");
+    expect(v2.failing_check).toBe("version");
   });
 
   it("body over the limit → the same refusal as verify_trace_record", async () => {
@@ -132,12 +123,5 @@ describe("verifyAgentManifest", () => {
     expect(v.verdict).toBe("invalid");
     expect(v.failing_check).toBe("parse");
     expect(v.checks.find((c) => c.name === "parse")?.detail).toContain("exceeds");
-  });
-
-  it("response always carries the 'embedded key only' statement", async () => {
-    const manifest = readVector("level0-software-only");
-    const v = await verifyAgentManifest(manifest);
-    expect(v.note).toContain("embedded key only");
-    expect(v.note).toContain("no key trust beyond the embedded key was applied");
   });
 });

@@ -406,12 +406,12 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
   server.registerTool(
     "verify_agent_manifest",
     {
-      title: "Verify an Agent Manifest",
+      title: "Check an Agent Manifest",
       description:
-        "Agent Manifest v0.2 conformance checks on one manifest, stateless, no account: schema (vendored agent-manifest.schema.json), " +
-        "profile context, version, canonicalization, COSE envelope signature (Ed25519, key identified by kid in the protected header; ML-DSA-65 is reported unverifiable). " +
-        "Optionally checks that a TRACE Trust Record cites this manifest by digest. Nothing is fetched; resolvers are checked as URIs only. " +
-        "The manifest hash is sha256 over the COSE payload bytes (or RFC 8785 canonical JSON for object input).",
+        "Check the manifest schema, profile and version. Optionally check whether a TRACE Trust Record cites its digest. " +
+        "Manifest signature verification is unavailable in this build. A matching digest alone cannot authenticate the issuer. " +
+        "A failed check yields invalid and names the first failure. Otherwise the verdict is unverifiable. " +
+        "The digest is SHA-256 over the COSE payload bytes (or RFC 8785 canonical JSON for object input). Nothing is fetched.",
       inputSchema: {
         manifest: z
           .union([z.string().max(MAX_BODY_BYTES), z.record(z.string(), z.unknown())])

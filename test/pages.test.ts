@@ -24,12 +24,22 @@ describe("GET /", () => {
     expect(res.headers.get("cache-control")).toBe("public, max-age=300");
     const body = await res.text();
     expect(body).toContain("claude mcp add --transport http bernstein https://mcp.bernstein.run/mcp");
-    for (const tool of ["verify_receipt", "explain_receipt", "verify_chain", "verify_trace_record", "verify_delegation_chain", "explain_trace_mapping", "list_presets", "get_preset", "list_adapters", "server_info"]) {
-      expect(body).toContain(`<td>${tool}</td>`);
-    }
     expect(body).toContain('class="verdict valid"');
     expect(body).toContain("run golden-short");
     expect(body).not.toMatch(/https?:\/\/(fonts\.googleapis|fonts\.gstatic|cdn\.)/);
+  });
+
+  it("lists the same tools as the curl command copied from the page", async () => {
+    const html = await (await req("/")).text();
+    const { curl } = JSON.parse(html.match(/var cmds=(.+);/)![1]) as { curl: string };
+    const headers = new Headers();
+    for (const [, key, value] of curl.matchAll(/-H '([^:]+): ([^']+)'/g)) headers.set(key, value);
+    const body = curl.match(/-d '([^']+)'/)![1];
+    const res = await req("/mcp", { method: "POST", headers, body });
+    expect(res.status).toBe(200);
+    const { result } = await res.json() as { result: { tools: { name: string }[] } };
+    const names = [...html.matchAll(/<tr><td>(\w+)<\/td>/g)].map(([, name]) => name);
+    expect(names.sort()).toEqual(result.tools.map((tool) => tool.name).sort());
   });
 });
 

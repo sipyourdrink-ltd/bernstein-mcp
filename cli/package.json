@@ -1,6 +1,6 @@
 {
   "name": "bernstein-attest",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Signed, offline-verifiable receipts for Claude Code and Codex CLI sessions.",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "https://github.com/sipyourdrink-ltd/bernstein-mcp" },

@@ -57,6 +57,20 @@ describe("tools/list", () => {
       "verify_trace_record",
     ]);
     for (const t of body.result.tools) expect(t.outputSchema, `${t.name} outputSchema`).toBeDefined();
+    const manifest = body.result.tools.find((t: { name: string }) => t.name === "verify_agent_manifest");
+    expect(manifest.description).toContain("Manifest signature verification is unavailable");
+  });
+});
+
+describe("verify_agent_manifest", () => {
+  it("reports the version failure and unavailable signature of the unsigned v0.1 example", async () => {
+    const manifest = JSON.parse(vectorText("manifest/level0-software-only"));
+    const out = await call("verify_agent_manifest", { manifest });
+    expect(out.verdict).toBe("invalid");
+    expect(out.failing_check).toBe("version");
+    expect(out.note).toContain("Manifest signature verification is unavailable");
+    expect(out.manifest_sha256).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(out.checks).toContainEqual(expect.objectContaining({ name: "signature", outcome: "unverifiable" }));
   });
 });
 

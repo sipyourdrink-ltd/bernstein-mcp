@@ -1,8 +1,5 @@
-// verify_agent_manifest: stateless check of a signed agent manifest.
-//
-// Mirrors verify/trace/record.ts: every check runs, the first failure names
-// the verdict, nothing reads the network. The key is the one the manifest
-// embeds; whether that key is trusted is a question for the caller.
+// verify_agent_manifest checks the supplied manifest and optional digest citation.
+// This build has no manifest verification key and makes no network requests.
 
 import { MAX_BODY_BYTES } from "../../limits.js";
 import { parseJson, type JsonObject, type JsonValue } from "../pyjson.js";
@@ -11,28 +8,12 @@ import { decodeCosePayload, parseCosePayload, payloadDigest, manifestHashInRepor
 import { extractProtectedHeader, kidToHex, verifyCoseSignature, type CoseHeader, isEd25519Alg, isMlDsa65Alg } from "./keys.js";
 import { base64ToBytes } from "../receipt.js";
 import { decode as cborDecode, encode as cborEncode } from "cbor2";
+import { manifestVerdict, type ManifestCheck, type ManifestCheckName, type Outcome, type Verdict } from "./verdict.js";
 
-export const MANIFEST_CHECK_ORDER = [
-  "parse",
-  "cose_structure",
-  "protected_header",
-  "schema",
-  "profile",
-  "version",
-  "canonicalization",
-  "signature",
-  "record_cites_manifest",
-] as const;
+export { MANIFEST_CHECK_ORDER, type ManifestCheck, type ManifestCheckName, type Outcome, type Verdict } from "./verdict.js";
 
-export type ManifestCheckName = (typeof MANIFEST_CHECK_ORDER)[number];
-export type Outcome = "ok" | "fail" | "unverifiable" | "skipped";
-export type Verdict = "valid" | "invalid" | "unverifiable";
-
-export interface ManifestCheck {
-  name: ManifestCheckName;
-  outcome: Outcome;
-  detail: string;
-}
+const SIGNATURE_UNAVAILABLE =
+  "Manifest signature verification is unavailable in this build. A matching digest cannot authenticate the issuer.";
 
 export interface ManifestSummary {
   manifest_id: string;
@@ -50,7 +31,7 @@ export interface ManifestSummary {
 export interface ManifestVerification {
   verdict: Verdict;
   failing_check: ManifestCheckName | null;
-  /** "sha256:<hex>" over the COSE payload bytes. */
+  /** SHA-256 of the COSE payload bytes or canonical JSON, empty if unavailable. */
   manifest_sha256: string;
   checks: ManifestCheck[];
   summary: ManifestSummary | null;
@@ -84,67 +65,14 @@ export async function verifyAgentManifest(
     manifestSha256: string,
     summary: ManifestSummary | null,
     manifest: JsonObject | null
-  ): ManifestVerification => {
-    const hasTrustRecord = trustRecord !== undefined;
-    
-    // If trustRecord provided and record_cites_manifest fails, that takes precedence
-    const recordFails = hasTrustRecord && checks.some((c) => c.name === "record_cites_manifest" && c.outcome === "fail");
-    
-    // Signature unverifiable (no COSE envelope) without trustRecord -> overall unverifiable
-    const hasSignatureUnverifiable = checks.some((c) => c.name === "signature" && c.outcome === "unverifiable");
-    const unverifiable = hasSignatureUnverifiable && !hasTrustRecord;
-    
-    // First check: record_cites_manifest fail with trustRecord
-    if (recordFails) {
-      return {
-        verdict: "invalid",
-        failing_check: "record_cites_manifest" as ManifestCheckName,
-        manifest_sha256: manifestSha256,
-        checks,
-        summary,
-        note,
-        manifest,
-      };
-    }
-    
-    // If signature unverifiable and no trustRecord, overall unverifiable regardless of other fails
-    if (unverifiable) {
-      return {
-        verdict: "unverifiable",
-        failing_check: null,
-        manifest_sha256: manifestSha256,
-        checks,
-        summary,
-        note,
-        manifest,
-      };
-    }
-    
-    // Any fail check -> invalid
-    const failing = checks.find((c) => c.outcome === "fail");
-    if (failing) {
-      return {
-        verdict: "invalid",
-        failing_check: failing.name,
-        manifest_sha256: manifestSha256,
-        checks,
-        summary,
-        note,
-        manifest,
-      };
-    }
-    
-    // All ok
-    return {
-      verdict: "valid",
-      failing_check: null,
-      manifest_sha256: manifestSha256,
-      checks,
-      summary,
-      note,
-      manifest,
-    };
-  };
+  ): ManifestVerification => ({
+    ...manifestVerdict(checks),
+    manifest_sha256: manifestSha256,
+    checks,
+    summary,
+    note,
+    manifest,
+  });
 
   // -- parse ------------------------------------------------------------------
   let coseBytes: Uint8Array | undefined;
@@ -270,7 +198,7 @@ export async function verifyAgentManifest(
     add("version", "fail", `version ${JSON.stringify(version ?? null)} is not ${COSE_MANIFEST_VERSION}`);
   }
 
-  // -- canonicalization (diagnostic only) -------------------------------------
+  // -- canonicalization -------------------------------------------------------
   // For COSE, the signature is over the payload bytes as received. We report
   // whether those bytes match RFC 8785 canonicalization of the parsed payload.
   if (payloadBytes) {
@@ -280,7 +208,7 @@ export async function verifyAgentManifest(
       add("canonicalization", "ok", "payload bytes match RFC 8785 canonicalization");
     } else {
       add("canonicalization", "fail", `payload bytes differ from RFC 8785 canonicalization: expected ${recomputed}, got ${actual}`);
-      note = "payload is not RFC 8785 canonical; signature verification used bytes as received";
+      note = "Payload is not RFC 8785 canonical. The digest covers the bytes as received.";
     }
   } else {
     add("canonicalization", "skipped", "input was a JSON object; no COSE payload bytes to check");
@@ -289,7 +217,7 @@ export async function verifyAgentManifest(
   // -- signature --------------------------------------------------------------
   if (!payloadBytes) {
     add("signature", "unverifiable", "no COSE envelope provided; signature not verified");
-    note = "embedded key only; no key trust beyond the embedded key was applied";
+    note = SIGNATURE_UNAVAILABLE;
   } else {
     // Re-parse COSE to get signature entries
     const decoded = cborDecode(coseBytes as Uint8Array) as { tag: number; value: unknown };
@@ -333,7 +261,7 @@ export async function verifyAgentManifest(
       let anyUnverifiable = false;
       for (const entry of entries) {
         const kidHex = kidToHex(entry.kid);
-        // Without a trusted key, we can't verify
+        // A key identifier alone supplies no verification key.
         const result = await verifyCoseSignature(entry.alg, kidHex, entry.toBeSigned, entry.signature, null);
         if (result.outcome === "fail") {
           add("signature", "fail", result.detail);
@@ -349,10 +277,8 @@ export async function verifyAgentManifest(
       }
       if (allOk) {
         add("signature", "ok", "all signature entries verified");
-      } else if (!anyUnverifiable) {
-        // Already added fail
-      } else if (note === null) {
-        note = "embedded key only; no key trust beyond the embedded key was applied";
+      } else if (anyUnverifiable) {
+        note = note ? `${note} ${SIGNATURE_UNAVAILABLE}` : SIGNATURE_UNAVAILABLE;
       }
     }
   }
