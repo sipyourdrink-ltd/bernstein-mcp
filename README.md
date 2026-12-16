@@ -8,7 +8,8 @@
 
 Stateless, read-only MCP endpoint at **https://mcp.bernstein.run** that verifies
 [bernstein](https://github.com/sipyourdrink-ltd/bernstein) run receipts and
-hash chains. No account, no key, nothing stored, nothing fetched.
+hash chains. No account, no key. The server verifies receipts in memory and makes
+no outbound fetches. Request metadata may be logged; see [Limits](#limits).
 
 ```
 claude mcp add --transport http bernstein https://mcp.bernstein.run/mcp
@@ -83,7 +84,8 @@ Recorded per tool call: tool name, hashes of its input and output, success flag,
 | Request body | 1 MiB |
 | Rows per chain | 2 000 (larger receipts: verify locally) |
 | Rate | 60 requests/min per address on `POST /mcp` and `POST /verify` |
-| Logging | one JSON line per request: route, method, status, JSON-RPC method, tool, verdict, producer family, MCP client name/version, country, colo. Never the address, a header, the body or the receipt |
+| Application log | one JSON line per request: route, method, status, JSON-RPC method, tool, verdict, producer family, MCP client name/version, protocol, country, colo. This log omits IP addresses, headers, request bodies and receipt contents |
+| Platform logs | Cloudflare may retain request metadata, including URLs and query strings. Share links carry receipt contents in their URL. See the [Workers Logs reference](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) |
 
 ## Correctness
 

@@ -1,5 +1,5 @@
-// /verify — paste a receipt, read the ledger. Stateless: the page never
-// stores a receipt. A verdict's address is /verify/<receipt digest>, so
+// /verify — paste a receipt, read the ledger. Verification is in memory;
+// platform request logging is separate. A verdict's address is /verify/<receipt digest>, so
 // two people pasting the same bytes land on the same page; a receipt
 // small enough to travel in the query string (?r=, base64url) renders
 // the verdict straight from the link.
@@ -47,27 +47,27 @@ function form(opts: { expected?: string; prefill?: string; problem?: string }): 
   <textarea id="receipt" name="receipt" spellcheck="false" autocomplete="off" placeholder='{"receipt_type": "https://bernstein.run/attestations/run-receipt/v1", "run_id": ...}' required>${escapeHtml(opts.prefill ?? "")}</textarea>
   <div class="formrow">
     <button class="btn" type="submit">verify</button>
-    <span class="hint">up to ${(MAX_BODY_BYTES / 1024 / 1024).toFixed(0)} mb and ${MAX_CHAIN_ENTRIES} rows per chain · sent once, verified, discarded</span>
+    <span class="hint">up to ${(MAX_BODY_BYTES / 1024 / 1024).toFixed(0)} mb and ${MAX_CHAIN_ENTRIES} rows per chain · verified in memory</span>
   </div>
 </form>`;
 }
 
 function shareLink(receipt: string, v: ReceiptVerification): string {
   if (!v.receipt_sha256 || receipt.length > SHARE_LINK_MAX_BYTES) return "";
-  return `<p class="hint" style="margin-top:12px">share: <a href="/verify/${v.receipt_sha256}?r=${base64UrlEncode(receipt)}">a link that carries the receipt itself</a> — anyone opening it sees this verdict recomputed, not remembered.</p>`;
+  return `<p class="hint" style="margin-top:12px">share: <a href="/verify/${v.receipt_sha256}?r=${base64UrlEncode(receipt)}">a link that carries the receipt itself</a> — anyone opening it sees this verdict recomputed. the url may appear in platform request logs.</p>`;
 }
 
 export function renderVerifyForm(opts: { expected?: string; problem?: string; from?: string } = {}): string {
   const from = opts.from ? new URL(opts.from) : null;
   const fetching = from
-    ? `<p class="note" id="from-note" data-from="${escapeHtml(from.toString())}">loading the receipt from <code>${escapeHtml(from.host)}</code>… the bytes are fetched by your browser and verified once; nothing is stored.</p>`
+    ? `<p class="note" id="from-note" data-from="${escapeHtml(from.toString())}">loading the receipt from <code>${escapeHtml(from.host)}</code>… the bytes are fetched by your browser and verified in memory.</p>`
     : "";
   return page({
     title: "verify a run receipt",
-    description: "Paste a bernstein run receipt; every chain is recomputed and the signature checked, nothing is stored.",
+    description: "Paste a bernstein run receipt; every chain is recomputed and the signature checked in memory.",
     current: "verify",
     body: `
-<header class="pre"><span class="meta">stateless · keyless · nothing stored</span></header>
+<header class="pre"><span class="meta">stateless · keyless · verified in memory</span></header>
 <h1><span>verify a <em>run receipt</em>.</span></h1>
 <p class="lede">every hash chain the receipt carries is recomputed from the rows it embeds, the signed subject is rebuilt from those recomputed heads, and the ed25519 signature is checked with the key the receipt names. the verdict is a function of the bytes and nothing else.</p>
 ${fetching}${form(opts)}`,
@@ -127,7 +127,7 @@ function pageExplanation(p: { url: string; servedAt: number; bytes: number }, v:
           `This is a receipt for one web page: <a href="${escapeHtml(p.url)}">${escapeHtml(p.url.replace(/^https:\/\//, ""))}</a>, as served at ${utc(p.servedAt)} (${p.bytes.toLocaleString("en")} bytes of HTML).`,
           "What it proves: the page's sha256 is recorded in the receipt, the receipt is signed, and not one byte of it has changed since it was signed.",
           `Whose key: <code>${escapeHtml(v.summary?.key_id ?? "")}</code>. Compare it with the site's published key at <a href="${PAGE_SEAL_KEYS}">bernstein.run/.well-known/page-receipt/keys.json</a>.`,
-          "What it does not prove: that the page is correct — only that it is exactly the page that was signed. Nothing about you was read or stored to make this.",
+          "What it does not prove: that the page is correct — only that it is exactly the page that was signed. This verifier checks the receipt in memory.",
         ]
       : ["This receipt names a web page, but it does not verify: something in it changed after it was signed, so it proves nothing about that page."];
   return `<ul class="explain">${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`;
@@ -165,7 +165,7 @@ export function renderVerdict(receipt: string, v: ReceiptVerification, opts: { e
     description: "Verification ledger for one bernstein run receipt.",
     current: "verify",
     body: `
-<header class="pre"><span class="meta">verified just now · nothing stored</span></header>
+<header class="pre"><span class="meta">verified just now · in memory</span></header>
 <h1><span>${isIndex ? "this is a <em>receipt index</em>, not a receipt." : pg && v.verdict === "valid" ? "this page is <em>the one that was signed</em>." : v.verdict === "valid" ? "every chain <em>recomputes</em>." : v.verdict === "invalid" ? "this receipt <em>does not hold</em>." : "not a receipt the verifier <em>can judge</em>."}</span></h1>
 ${mismatch}${indexBanner}
 <div class="grid">

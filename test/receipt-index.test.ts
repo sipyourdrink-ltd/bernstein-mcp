@@ -51,7 +51,8 @@ describe("receipt index handling (zero outbound fetch)", () => {
       expect(htmlBody).toContain(
         `This is a receipt index, not a receipt → verify the latest receipt: <a href="${patefonaExpectedUrl}">${patefonaExpectedUrl}</a>`,
       );
-      expect(htmlBody).toContain("nothing stored · nothing fetched");
+      expect(htmlBody).toContain("verified in memory · no server fetches");
+      expect(htmlBody).toContain("platform logs may include request urls");
       expect(htmlBody).not.toContain("<script>");
 
       const jsonRes = await req("/verify", {
