@@ -68,7 +68,7 @@ ${TOOLS.map(([n, d]) => `      <tr><td>${n}</td><td>${escapeHtml(d)}</td></tr>`)
     </tbody></table>
 
     <p class="label">limits</p>
-    <p class="limits">${(MAX_BODY_BYTES / 1024 / 1024).toFixed(0)} mb per request · ${MAX_CHAIN_ENTRIES} rows per chain · 60 requests per minute per address<br>one log line per session (client name and version) · no receipt is ever written anywhere</p>
+    <p class="limits">${(MAX_BODY_BYTES / 1024 / 1024).toFixed(0)} mb per request · ${MAX_CHAIN_ENTRIES} rows per chain · 60 requests per minute per address<br>one log line per request: route, method, status, json-rpc method, tool, verdict, producer family, client name/version, protocol, country and colo. no address, headers, request body or receipt is logged.</p>
   </section>
 
   <aside aria-labelledby="demo-label">

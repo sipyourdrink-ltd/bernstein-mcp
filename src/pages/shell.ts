@@ -10,10 +10,10 @@ export function escapeHtml(s: string): string {
 export const STYLE = `
 :root{
   --bg-paper:oklch(96% 0.015 75);--bg-paper-2:oklch(94% 0.02 75);--bg-deep:oklch(20% 0.005 60);
-  --ink:oklch(20% 0.005 60);--ink-soft:oklch(45% 0.005 60);--ink-faint:oklch(60% 0.005 60);
+  --ink:oklch(20% 0.005 60);--ink-soft:oklch(45% 0.005 60);--ink-faint:oklch(53% 0.005 60);
   --accent:oklch(55% 0.10 35);--accent-subtle:oklch(90% 0.04 35);
   --rule:oklch(85% 0.01 75);--rule-strong:oklch(70% 0.01 75);
-  --ok:oklch(45% 0.08 145);--warn:oklch(55% 0.10 60);--bad:oklch(48% 0.15 25);
+  --ok:oklch(45% 0.08 145);--warn:oklch(52% 0.10 60);--bad:oklch(48% 0.15 25);
   --font-display:'Fraunces','Iowan Old Style','Charter',Georgia,serif;
   --font-body:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
   --font-mono:'JetBrains Mono','SF Mono','Fira Code','Cascadia Code',Menlo,monospace;

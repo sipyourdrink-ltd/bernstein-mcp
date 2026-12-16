@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../src/index.js";
 import { base64UrlEncode } from "../src/pages/verify.js";
 import { receiptString } from "./helpers.js";
@@ -40,6 +40,25 @@ describe("GET /", () => {
     const { result } = await res.json() as { result: { tools: { name: string }[] } };
     const names = [...html.matchAll(/<tr><td>(\w+)<\/td>/g)].map(([, name]) => name);
     expect(names.sort()).toEqual(result.tools.map((tool) => tool.name).sort());
+  });
+
+  it("describes the per-request metadata log that the Worker writes", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const html = await (await req("/")).text();
+      await req("/verify");
+      const entries = log.mock.calls.map(([line]) => JSON.parse(String(line)));
+      expect(entries).toHaveLength(2);
+      expect(entries.map(({ route, method, status }) => ({ route, method, status }))).toEqual([
+        { route: "/", method: "GET", status: 200 },
+        { route: "/verify", method: "GET", status: 200 },
+      ]);
+      expect(html).toContain("one log line per request");
+      expect(html).toContain("country and colo");
+      expect(html).toContain("no address, headers, request body or receipt is logged");
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
