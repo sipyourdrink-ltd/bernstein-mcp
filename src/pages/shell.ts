@@ -1,7 +1,7 @@
 // Shared HTML shell for the two pages the Worker serves. Tokens and voice
 // follow bernstein.run: cream paper, Fraunces with italic accents, mono
 // uppercase labels, staff-line dividers, lowercase copy. Fonts are served
-// by this Worker (see /fonts), so a page loads nothing from a third party.
+// by this Worker (see /fonts), with no third-party font requests.
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
@@ -57,7 +57,7 @@ h2{font-family:var(--font-display);font-weight:400;font-size:26px;letter-spacing
 .tabs{display:flex;border-bottom:1px solid var(--rule);font-family:var(--font-mono);font-size:11.5px}
 .tab{padding:9px 14px;color:var(--ink-soft);border:0;border-right:1px solid var(--rule);background:transparent;cursor:pointer;font:inherit}
 .tab:last-child{border-right:0}
-.tab[aria-selected=true]{color:var(--ink);background:var(--bg-paper-2)}
+.tab[aria-pressed=true]{color:var(--ink);background:var(--bg-paper-2)}
 .tab:hover{color:var(--ink)}
 .cmdrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}
 .cmd{font-family:var(--font-mono);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
@@ -145,7 +145,8 @@ ${STAFF}
   <span>apache-2.0</span>
   <a href="https://github.com/sipyourdrink-ltd/bernstein">bernstein on github</a>
   <a href="https://bernstein.run/">bernstein.run</a>
-  <span>nothing stored · nothing fetched</span>
+  <span>verified in memory · no server fetches</span>
+  <span>platform logs may include request urls</span>
 </footer>
 </div>
 ${opts.script ? `<script>${opts.script}</script>` : ""}

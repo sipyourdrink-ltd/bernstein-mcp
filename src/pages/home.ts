@@ -33,7 +33,7 @@ const SCRIPT = `
   var cmds=${JSON.stringify(INSTALL)};
   var tabs=document.querySelectorAll('.tab'),cmd=document.getElementById('cmd'),copy=document.getElementById('copy');
   var current='claude';
-  function show(k){current=k;cmd.textContent=cmds[k];tabs.forEach(function(t){t.setAttribute('aria-selected',t.dataset.k===k?'true':'false')});}
+  function show(k){current=k;cmd.textContent=cmds[k];tabs.forEach(function(t){t.setAttribute('aria-pressed',t.dataset.k===k?'true':'false')});}
   tabs.forEach(function(t){t.addEventListener('click',function(){show(t.dataset.k)})});
   copy.addEventListener('click',function(){
     navigator.clipboard.writeText(cmds[current]).then(function(){copy.textContent='copied';copy.classList.add('is-copied');setTimeout(function(){copy.textContent='copy';copy.classList.remove('is-copied')},1600)});
@@ -45,7 +45,7 @@ export async function renderHome(version: string): Promise<string> {
   const body = `
 <header class="pre" role="note" aria-label="release status">
   <span class="stamp"><span class="pulse" aria-hidden="true"></span>${escapeHtml(version)} · read-only</span>
-  <span class="meta">no account · no key · nothing stored</span>
+  <span class="meta">no account · no key · verified in memory</span>
 </header>
 <h1><span>paste a <em>run receipt</em>.</span><span>get a <em>verdict</em>.</span></h1>
 <p class="lede">a stateless endpoint that recomputes every hash chain a bernstein run receipt carries and checks the signature with the key the receipt embeds. the same walk <code>bernstein verify-receipt</code> does, reachable from any mcp client or <a href="/verify">this page</a>.</p>
@@ -54,10 +54,10 @@ export async function renderHome(version: string): Promise<string> {
   <section aria-labelledby="install-label">
     <p class="label" id="install-label">add it to your agent</p>
     <div class="install">
-      <div class="tabs" role="tablist">
-        <button class="tab" role="tab" data-k="claude" aria-selected="true">claude code</button>
-        <button class="tab" role="tab" data-k="json" aria-selected="false">mcp.json</button>
-        <button class="tab" role="tab" data-k="curl" aria-selected="false">curl</button>
+      <div class="tabs" role="group" aria-label="installation command format">
+        <button class="tab" type="button" data-k="claude" aria-pressed="true">claude code</button>
+        <button class="tab" type="button" data-k="json" aria-pressed="false">mcp.json</button>
+        <button class="tab" type="button" data-k="curl" aria-pressed="false">curl</button>
       </div>
       <div class="cmdrow"><pre class="cmd"><span class="prompt">$</span><span id="cmd">${escapeHtml(INSTALL.claude)}</span></pre><button class="copy" id="copy" type="button">copy</button></div>
     </div>
@@ -68,7 +68,7 @@ ${TOOLS.map(([n, d]) => `      <tr><td>${n}</td><td>${escapeHtml(d)}</td></tr>`)
     </tbody></table>
 
     <p class="label">limits</p>
-    <p class="limits">${(MAX_BODY_BYTES / 1024 / 1024).toFixed(0)} mb per request · ${MAX_CHAIN_ENTRIES} rows per chain · 60 requests per minute per address<br>one log line per request: route, method, status, json-rpc method, tool, verdict, producer family, client name/version, protocol, country and colo. no address, headers, request body or receipt is logged.</p>
+    <p class="limits">${(MAX_BODY_BYTES / 1024 / 1024).toFixed(0)} mb per request · ${MAX_CHAIN_ENTRIES} rows per chain · 60 requests per minute per address<br>one application log line per request: route, method, status, json-rpc method, tool, verdict, producer family, client name/version, protocol, country and colo. that log omits ip addresses, headers, request bodies and receipt contents. cloudflare may separately log request metadata, including urls and query strings. share links carry receipt contents in their url.</p>
   </section>
 
   <aside aria-labelledby="demo-label">

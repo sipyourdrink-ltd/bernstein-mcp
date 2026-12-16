@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../src/index.js";
 import { base64UrlEncode } from "../src/pages/verify.js";
@@ -46,18 +47,84 @@ describe("GET /", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const html = await (await req("/")).text();
-      await req("/verify");
+      const form = await (await req("/verify")).text();
       const entries = log.mock.calls.map(([line]) => JSON.parse(String(line)));
       expect(entries).toHaveLength(2);
       expect(entries.map(({ route, method, status }) => ({ route, method, status }))).toEqual([
         { route: "/", method: "GET", status: 200 },
         { route: "/verify", method: "GET", status: 200 },
       ]);
-      expect(html).toContain("one log line per request");
+      expect(html).toContain("one application log line per request");
       expect(html).toContain("country and colo");
-      expect(html).toContain("no address, headers, request body or receipt is logged");
+      expect(html).toContain("that log omits ip addresses, headers, request bodies and receipt contents");
+      expect(html).toContain("cloudflare may separately log request metadata, including urls and query strings");
+      expect(html).toContain("no account · no key · verified in memory");
+      for (const page of [html, form]) {
+        expect(page).toContain("verified in memory · no server fetches");
+        expect(page).toContain("platform logs may include request urls");
+        expect(page).not.toMatch(/nothing (?:is )?stored|nothing fetched|no receipts stored/);
+      }
     } finally {
       log.mockRestore();
+    }
+  });
+
+  it("offers the installation formats as a named group of native buttons", async () => {
+    const html = await (await req("/")).text();
+    expect(html).toContain('class="tabs" role="group" aria-label="installation command format"');
+    const buttons = [...html.matchAll(/<button class="tab"([^>]*)>([^<]+)<\/button>/g)];
+    expect(buttons.map(([, , label]) => label)).toEqual(["claude code", "mcp.json", "curl"]);
+    for (const [, attributes] of buttons) {
+      expect(attributes).toContain('type="button"');
+      expect(attributes).toMatch(/aria-pressed="(?:true|false)"/);
+      expect(attributes).not.toMatch(/role=|tabindex=|aria-selected=/);
+    }
+    expect(html).not.toContain('role="tab');
+    expect(html).toContain(".tab[aria-pressed=true]");
+  });
+
+  it("keeps the selected command, pressed state and copied text in sync", async () => {
+    const html = await (await req("/")).text();
+    // Execute the shipped script against its rendered controls. Native keyboard
+    // activation follows from the button markup; this is not a browser audit.
+    const buttons = [...html.matchAll(/<button class="tab"([^>]*)>([^<]+)<\/button>/g)].map(([, raw]) => {
+      const attributes = Object.fromEntries([...raw.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+      const listeners = new Map<string, () => void>();
+      return {
+        attributes,
+        dataset: { k: attributes["data-k"] },
+        setAttribute: (key: string, value: string) => { attributes[key] = value; },
+        addEventListener: (event: string, listener: () => void) => { listeners.set(event, listener); },
+        click: () => { listeners.get("click")!(); },
+      };
+    });
+    expect(buttons).toHaveLength(3);
+    const commands = JSON.parse(html.match(/var cmds=(.+);/)![1]) as Record<string, string>;
+    const command = { textContent: commands["claude"] };
+    const copyListeners = new Map<string, () => void>();
+    const copy = {
+      textContent: "copy",
+      classList: { add: vi.fn(), remove: vi.fn() },
+      addEventListener: (event: string, listener: () => void) => { copyListeners.set(event, listener); },
+    };
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    runInNewContext(html.match(/<script>([\s\S]+)<\/script>/)![1], {
+      document: {
+        querySelectorAll: (selector: string) => selector === ".tab" ? buttons : [],
+        getElementById: (id: string) => id === "cmd" ? command : id === "copy" ? copy : null,
+      },
+      navigator: { clipboard: { writeText } },
+      setTimeout: vi.fn(),
+    });
+    expect(buttons.map(({ attributes }) => attributes["aria-pressed"])).toEqual(["true", "false", "false"]);
+    for (const selected of [buttons[1]!, buttons[2]!, buttons[0]!]) {
+      selected.click();
+      expect(command.textContent).toBe(commands[selected.dataset.k!]);
+      expect(buttons.map(({ attributes }) => attributes["aria-pressed"])).toEqual(buttons.map((button) => button === selected ? "true" : "false"));
+      copyListeners.get("click")!();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenLastCalledWith(command.textContent);
+      expect(copy.textContent).toBe("copied");
     }
   });
 });
@@ -106,6 +173,9 @@ describe("/verify", () => {
     expect(body).toContain('class="verdict valid"');
     expect(body).toContain(`/verify/${vector.canonical.receipt_sha256}`);
     expect(body).toContain("share:");
+    expect(body).toContain("verified just now · in memory");
+    expect(body).toContain("the url may appear in platform request logs");
+    expect(body).not.toMatch(/nothing (?:is )?stored|nothing fetched|no receipts stored/);
   });
 
   it("POST JSON with accept: application/json returns the verdict as JSON", async () => {
@@ -226,7 +296,14 @@ describe("/verify", () => {
 describe("GET /verify?from=", () => {
   const from = "https://raw.githubusercontent.com/o/r/main/.bernstein/receipts/s.json";
   it("renders a page that fetches the receipt in the browser and submits it", async () => {
-    const res = await req(`/verify/${"ab".repeat(32)}?from=${encodeURIComponent(from)}`);
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected server fetch"));
+    let res: Response;
+    try {
+      res = await req(`/verify/${"ab".repeat(32)}?from=${encodeURIComponent(from)}`);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toContain("connect-src https:");
     const body = await res.text();
@@ -236,6 +313,8 @@ describe("GET /verify?from=", () => {
     expect(body).toContain("requestSubmit");
     expect(body).not.toContain("innerHTML");
     expect(body).toContain(`sha256:${"ab".repeat(32)}`);
+    expect(body).toContain("verified in memory · no server fetches");
+    expect(body).not.toMatch(/nothing (?:is )?stored|nothing fetched|no receipts stored/);
   });
   it("refuses anything but https and keeps the plain form", async () => {
     for (const bad of ["http://x/r.json", "ftp://x", "javascript:alert(1)", "not a url"]) {
