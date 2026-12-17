@@ -43,7 +43,7 @@ async function modernCall(method: string, params: Record<string, unknown> = {}) 
 
 describe("MCP 2026-07-28", () => {
   it.each([
-    ["malformed JSON", "{", {}, 200],
+    ["malformed JSON", "{", {}, 400],
     ["oversized body", "{}", { "content-length": String(MAX_BODY_BYTES + 1) }, 413],
   ])("omits an unreadable request id for %s", async (_label, body, extraHeaders, status) => {
     const response = await worker.fetch(new Request("https://mcp.bernstein.run/mcp", {
@@ -65,6 +65,7 @@ describe("MCP 2026-07-28", () => {
         deep, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
       } }),
     }), {} as Env, ctx);
+    expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ id: 19, error: { code: -32700 } });
   });
 

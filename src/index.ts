@@ -117,7 +117,8 @@ function describeRpc(value: unknown, log: RequestLog): void {
 async function handleMcpPost(request: Request, signer: Signer | null, log: RequestLog): Promise<Response> {
   // An unreadable modern request has no recoverable id. MCP 2026 uses an
   // omitted id for that case; the legacy error envelope keeps id: null.
-  const unreadableId = request.headers.get("mcp-protocol-version") === "2026-07-28" ? undefined : null;
+  let modernError = request.headers.get("mcp-protocol-version") === "2026-07-28";
+  const unreadableId = modernError ? undefined : null;
   const bodyResult = await readBodyWithLimit(request, MAX_BODY_BYTES);
   if (!bodyResult.ok) {
     return jsonResponse(
@@ -141,10 +142,11 @@ async function handleMcpPost(request: Request, signer: Signer | null, log: Reque
     // JSON-RPC shape ourselves rather than re-reading the body twice.
     let id: string | number | null | undefined = unreadableId;
     if (parsed.reason === "depth_exceeded" && !(await isLegacyRequest(request, parsed.value))) {
+      modernError = true;
       const value = parsed.value as { id?: unknown } | null;
       id = value && (typeof value.id === "string" || (typeof value.id === "number" && Number.isFinite(value.id))) ? value.id : undefined;
     }
-    return jsonResponse(jsonRpcError(id, JSON_RPC_PARSE_ERROR, message), 200);
+    return jsonResponse(jsonRpcError(id, JSON_RPC_PARSE_ERROR, message), modernError ? 400 : 200);
   }
 
   describeRpc(parsed.value, log);
