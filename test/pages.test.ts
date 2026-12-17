@@ -71,6 +71,7 @@ describe("GET /", () => {
 
   it("offers the installation formats as a named group of native buttons", async () => {
     const html = await (await req("/")).text();
+    expect(html).toContain("We recommend Claude Code for setup. You can also use another MCP client that supports Streamable HTTP.");
     expect(html).toContain('class="tabs" role="group" aria-label="installation command format"');
     const buttons = [...html.matchAll(/<button class="tab"([^>]*)>([^<]+)<\/button>/g)];
     expect(buttons.map(([, , label]) => label)).toEqual(["claude code", "mcp.json", "curl"]);

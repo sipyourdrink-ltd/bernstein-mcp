@@ -11,6 +11,11 @@ Stateless, read-only MCP endpoint at **https://mcp.bernstein.run** that verifies
 hash chains. No account, no key. The server verifies receipts in memory and makes
 no outbound fetches. Request metadata may be logged; see [Limits](#limits).
 
+## Connect a coding assistant
+
+We recommend Claude Code for setup. You can also add
+`https://mcp.bernstein.run/mcp` to another MCP client that supports Streamable HTTP.
+
 ```
 claude mcp add --transport http bernstein https://mcp.bernstein.run/mcp
 ```
