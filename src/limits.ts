@@ -69,7 +69,8 @@ export async function readBodyWithLimit(
 
 export type ParsedJsonResult =
   | { ok: true; value: unknown }
-  | { ok: false; reason: "parse_error" | "depth_exceeded" };
+  | { ok: false; reason: "parse_error" }
+  | { ok: false; reason: "depth_exceeded"; value: unknown };
 
 /**
  * Parses JSON text and rejects anything nested deeper than `maxDepth`.
@@ -88,7 +89,7 @@ export function parseJsonWithDepthLimit(
     return { ok: false, reason: "parse_error" };
   }
   if (exceedsDepth(value, maxDepth)) {
-    return { ok: false, reason: "depth_exceeded" };
+    return { ok: false, reason: "depth_exceeded", value };
   }
   return { ok: true, value };
 }
@@ -110,7 +111,7 @@ function exceedsDepth(value: unknown, maxDepth: number, depth = 0): boolean {
 
 export interface JsonRpcErrorBody {
   jsonrpc: "2.0";
-  id: string | number | null;
+  id?: string | number | null;
   error: { code: number; message: string };
 }
 
@@ -119,7 +120,7 @@ export const JSON_RPC_PARSE_ERROR = -32700;
 export const JSON_RPC_REQUEST_TOO_LARGE = -32001;
 
 export function jsonRpcError(
-  id: string | number | null,
+  id: string | number | null | undefined,
   code: number,
   message: string,
 ): JsonRpcErrorBody {

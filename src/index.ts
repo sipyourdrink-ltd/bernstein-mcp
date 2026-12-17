@@ -1,4 +1,4 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { createServer, BERNSTEIN_VERSION, type RequestTrace } from "./mcp.js";
 import { renderHome } from "./pages/home.js";
 import { base64UrlDecode, renderVerdict, renderVerifyForm, verdictJson } from "./pages/verify.js";
@@ -96,21 +96,34 @@ function describeRpc(value: unknown, log: RequestLog): void {
       if (ci && typeof ci.version === "string") log.client_version = ci.version.slice(0, 40);
       if (typeof params["protocolVersion"] === "string") log.protocol = (params["protocolVersion"] as string).slice(0, 20);
     }
+    const meta = params?.["_meta"] as Record<string, unknown> | undefined;
+    if (meta && typeof meta === "object") {
+      const ci = meta["io.modelcontextprotocol/clientInfo"] as { name?: unknown; version?: unknown } | undefined;
+      if (ci && typeof ci.name === "string") log.client = ci.name.slice(0, 80);
+      if (ci && typeof ci.version === "string") log.client_version = ci.version.slice(0, 40);
+      const version = meta["io.modelcontextprotocol/protocolVersion"];
+      if (typeof version === "string") log.protocol = version.slice(0, 20);
+    }
     if (method === "tools/call" && params && typeof params["name"] === "string") log.tool = params["name"] as string;
   }
 }
 
 /**
- * Handles POST /mcp: stateless Streamable HTTP via the official SDK's
- * web-standard transport. A fresh McpServer + transport is built for every
- * request — no state survives between requests, and there is no session id.
+ * Handles both the 2026-07-28 per-request protocol and legacy Streamable HTTP.
+ * Each request uses a fresh McpServer. The legacy path retains JSON responses
+ * for existing clients; the modern SDK handler owns modern response metadata
+ * and version/header validation. Neither path creates a protocol session.
  */
 async function handleMcpPost(request: Request, signer: Signer | null, log: RequestLog): Promise<Response> {
+  // An unreadable modern request has no recoverable id. MCP 2026 uses an
+  // omitted id for that case; the legacy error envelope keeps id: null.
+  let modernError = request.headers.get("mcp-protocol-version") === "2026-07-28";
+  const unreadableId = modernError ? undefined : null;
   const bodyResult = await readBodyWithLimit(request, MAX_BODY_BYTES);
   if (!bodyResult.ok) {
     return jsonResponse(
       jsonRpcError(
-        null,
+        unreadableId,
         JSON_RPC_REQUEST_TOO_LARGE,
         "Request body exceeds the 1 MB limit.",
       ),
@@ -127,11 +140,29 @@ async function handleMcpPost(request: Request, signer: Signer | null, log: Reque
     // The SDK itself would answer a bad body with -32700 and HTTP 200/400;
     // we pre-parse (for the size + depth guards) so we return the same
     // JSON-RPC shape ourselves rather than re-reading the body twice.
-    return jsonResponse(jsonRpcError(null, JSON_RPC_PARSE_ERROR, message), 200);
+    let id: string | number | null | undefined = unreadableId;
+    if (parsed.reason === "depth_exceeded" && !(await isLegacyRequest(request, parsed.value))) {
+      modernError = true;
+      const value = parsed.value as { id?: unknown } | null;
+      id = value && (typeof value.id === "string" || (typeof value.id === "number" && Number.isFinite(value.id))) ? value.id : undefined;
+    }
+    return jsonResponse(jsonRpcError(id, JSON_RPC_PARSE_ERROR, message), modernError ? 400 : 200);
   }
 
   describeRpc(parsed.value, log);
   const trace: RequestTrace = {};
+  if (!(await isLegacyRequest(request, parsed.value))) {
+    const mcpHandler = createMcpHandler(() => createServer({ signer, trace }), {
+      legacy: "reject",
+      maxRequestBodySize: MAX_BODY_BYTES,
+    });
+    // In-process SDK dispatch; this does not make an outbound HTTP request.
+    const response = await mcpHandler.fetch(request, { parsedBody: parsed.value });
+    if (trace.verdict) log.verdict = trace.verdict;
+    if (trace.producer) log.producer = trace.producer;
+    return withStandardHeaders(response);
+  }
+
   const server = createServer({ signer, trace });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless: no session id anywhere
