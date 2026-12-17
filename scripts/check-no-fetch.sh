@@ -4,12 +4,15 @@
 #
 # The Workers module-worker entrypoint is itself a method named `fetch`
 # (`async fetch(request, env, ctx) {...}`) — that declaration is excluded,
-# every other occurrence of `fetch(` is a real outbound call and fails.
+# The single `mcpHandler.fetch(request, { parsedBody: parsed.value })` call
+# dispatches locally through the official SDK, not through the network.
+# Every other occurrence of `fetch(` is a real outbound call and fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 violations=$(grep -rnE 'fetch\(|eval\(|new[[:space:]]+Function[[:space:]]*\(' src --include='*.ts' \
   | grep -v 'async fetch(' \
+  | grep -vE '^src/index\.ts:[0-9]+:    const response = await mcpHandler\.fetch\(request, \{ parsedBody: parsed\.value \}\);$' \
   || true)
 
 if [ -n "$violations" ]; then

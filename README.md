@@ -16,6 +16,12 @@ no outbound fetches. Request metadata may be logged; see [Limits](#limits).
 We recommend Claude Code for setup. You can also add
 `https://mcp.bernstein.run/mcp` to another MCP client that supports Streamable HTTP.
 
+The endpoint supports MCP revision `2026-07-28` (per-request metadata and
+`server/discover`) and the legacy `2025-11-25`, `2025-06-18`, and `2025-03-26`
+handshakes. Both paths use the same read-only tool definitions. The modern path
+uses the official TypeScript SDK 2.6.0; legacy clients retain JSON responses
+and do not receive a session ID.
+
 ```
 claude mcp add --transport http bernstein https://mcp.bernstein.run/mcp
 ```

@@ -30,6 +30,17 @@ curl -s https://mcp.bernstein.run/mcp \
 # result.tools lists verify_receipt, explain_receipt, verify_chain, …
 ```
 
+Also check the modern MCP `2026-07-28` path without an `initialize`
+handshake. Send `server/discover` with the revision in both the
+`MCP-Protocol-Version` header and `params._meta`'s
+`io.modelcontextprotocol/protocolVersion`, and the matching `Mcp-Method`
+header. The result carries server identity in
+`_meta["io.modelcontextprotocol/serverInfo"]`. `test/protocol-2026.test.ts`
+covers discovery, tool schemas, and the golden receipt through this path.
+
+Legacy handshakes and JSON responses remain supported on the same URL;
+the existing Worker and tool tests exercise that compatibility path.
+
 ## Roll back
 
 ```bash

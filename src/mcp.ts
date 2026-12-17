@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { verifyRecord, TraceVerificationError } from "../vendor/trust-record-verify/index.js";
 import adaptersJson from "../data/adapters.json";
@@ -45,7 +45,7 @@ export function createServer(opts: ServerOptions = { signer: null }): McpServer 
   const server = new McpServer({
     name: "bernstein",
     version: BERNSTEIN_VERSION,
-  });
+  }, { capabilities: { tools: { listChanged: false } } });
   registerTools(server, opts);
   return server;
 }
@@ -123,7 +123,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
     {
       title: "Server info",
       description: "Identity, version, and request limits for this MCP server.",
-      outputSchema: {
+      outputSchema: z.object({
         name: z.string(),
         version: z.string(),
         limits: z.object({
@@ -136,7 +136,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
           .nullable()
           .describe("Public Ed25519 JWK this deployment signs verdicts with; also at keys_url."),
         keys_url: z.string(),
-      },
+      }),
     },
     async () =>
       reply({
@@ -158,8 +158,8 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "receipt carries. Needs no secret and reads nothing but the receipt. Returns the verdict, the first failing " +
         "check, one line per check, and the same verdict as a DSSE envelope signed by this verifier's Ed25519 key " +
         "(public key at keys_url) so the outcome can be kept and re-checked offline.",
-      inputSchema: receiptInput,
-      outputSchema: {
+      inputSchema: z.object(receiptInput),
+      outputSchema: z.object({
         verdict: verdictSchema,
         failing_check: z.enum(CHECK_ORDER).nullable(),
         divergent_step: z.number().int().nullable(),
@@ -189,7 +189,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
           .describe("DSSE envelope over the verdict statement (JCS JSON in payload), Ed25519 over the DSSE PAE."),
         keys_url: z.string(),
         note: z.string().nullable(),
-      },
+      }),
     },
     async ({ receipt }) => {
       const v = await verifyReceiptBounded(receipt);
@@ -227,12 +227,12 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "Verify a run receipt and narrate the result in plain language: what the run recorded, which chains " +
         "recomputed, where the first divergence is, and what an auditor can and cannot conclude without the " +
         "producing install's keys.",
-      inputSchema: receiptInput,
-      outputSchema: {
+      inputSchema: z.object(receiptInput),
+      outputSchema: z.object({
         verdict: verdictSchema,
         explanation: z.string(),
         receipt_sha256: z.string(),
-      },
+      }),
     },
     async ({ receipt }) => {
       const v = await verifyReceiptBounded(receipt);
@@ -254,20 +254,20 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "`kind` explicitly. Reports the first divergent index. Pass `entries` as the file text (a JSON array or " +
         "one row per line, as journal.jsonl is written) for byte-exact hashing; a parsed array also works, but " +
         "then a float spelled 1.0 or -0.0 in the file cannot be told apart from an integer.",
-      inputSchema: {
+      inputSchema: z.object({
         entries: z
           .union([z.array(z.record(z.string(), z.unknown())).max(MAX_CHAIN_ENTRIES), z.string().max(MAX_BODY_BYTES)])
           .describe("Rows in chain order, oldest first: a JSON array, or the raw text of the file."),
         kind: z.enum(["journal", "spine", "audit_linkage"]).optional(),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         kind: z.enum(["journal", "spine", "audit_linkage"]),
         intact: z.boolean(),
         entries: z.number().int(),
         head: z.string(),
         divergent_index: z.number().int().nullable(),
         detail: z.string(),
-      },
+      }),
     },
     async ({ entries, kind }) => {
       let rows: JsonValue[];
@@ -301,8 +301,8 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "signature (EdDSA, ES256 or ES384 with the key in cnf.jwk), appraisal, delegation link shape and references. " +
         "Nothing is fetched: resolvers are checked as URIs only. `record_sha256` is the RFC 8785 digest of the complete " +
         "record, signature included — the value a child hop puts in delegation.parent_record_hash.",
-      inputSchema: { record: traceRecordInput },
-      outputSchema: {
+      inputSchema: z.object({ record: traceRecordInput }),
+      outputSchema: z.object({
         verdict: verdictSchema,
         failing_check: z.enum(TRACE_CHECK_ORDER).nullable(),
         record_sha256: z.string(),
@@ -322,7 +322,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
           })
           .nullable(),
         note: z.string().nullable(),
-      },
+      }),
     },
     async ({ record }) => {
       const v = await verifyTraceRecord(record);
@@ -343,7 +343,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
     {
       title: "Verify a TRACE record with trust-record-verify",
       description: "Verify a TRACE v0.2 Ed25519 Trust Record locally with optional caller public key and freshness controls. Nothing is fetched. Embedded keys establish internal consistency only; revocation is not affirmed.",
-      inputSchema: {
+      inputSchema: z.object({
         record: traceRecordInput,
         trusted_key: z.object({ kty: z.literal("OKP"), crv: z.literal("Ed25519"), x: z.string(),
           kid: z.string().optional(), use: z.string().optional(), alg: z.string().optional(),
@@ -351,8 +351,8 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         }).strict().optional().describe("Caller-trusted public Ed25519 JWK; private key data is forbidden."),
         now: z.number().int().nonnegative().optional(),
         max_age_seconds: z.number().int().nonnegative().nullable().optional(),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         verdict: verdictSchema,
         failure_code: z.string().nullable(),
         message: z.string().nullable(),
@@ -362,7 +362,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         revocation_outcome: z.string().nullable(),
         implementation: z.literal("agentrust-io/trace-spec trust-record-verify@404c278"),
         note: z.string(),
-      },
+      }),
     },
     async ({ record, trusted_key, now, max_age_seconds }) => {
       const base = {
@@ -412,7 +412,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "Manifest signature verification is unavailable in this build. A matching digest alone cannot authenticate the issuer. " +
         "A failed check yields invalid and names the first failure. Otherwise the verdict is unverifiable. " +
         "The digest is SHA-256 over the COSE payload bytes (or RFC 8785 canonical JSON for object input). Nothing is fetched.",
-      inputSchema: {
+      inputSchema: z.object({
         manifest: z
           .union([z.string().max(MAX_BODY_BYTES), z.record(z.string(), z.unknown())])
           .describe("The agent manifest: COSE envelope as base64 string, or the parsed JSON object (payload)."),
@@ -420,8 +420,8 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
           .record(z.string(), z.unknown())
           .optional()
           .describe("Optional TRACE v0.2 Trust Record to check if it cites this manifest (references[].rel == 'agent-manifest')."),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         verdict: z.enum(["valid", "invalid", "unverifiable"]),
         failing_check: z.enum(MANIFEST_CHECK_ORDER).nullable(),
         manifest_sha256: z.string(),
@@ -447,7 +447,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
           })
           .nullable(),
         note: z.string().nullable(),
-      },
+      }),
     },
     async ({ manifest, trustRecord }) => {
       // manifest is string | Record<string, unknown> from the zod schema
@@ -477,13 +477,13 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "and data_class narrowing under `data_class_lattice`. Classification: provenance-invalid outranks " +
         "authorization-invalid; an unread link is unverifiable, not broken. Pass `records` as a JSON array or as " +
         "file text (one record per line or a JSON array).",
-      inputSchema: {
+      inputSchema: z.object({
         records: z
           .union([z.array(z.union([z.string(), z.record(z.string(), z.unknown())])), z.string().max(MAX_BODY_BYTES)])
           .describe("The record set in any order: a JSON array of records (objects or strings), or the raw text of a file."),
         context: chainContextSchema,
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         classification: z.enum(["verified", "provenance-invalid", "authorization-invalid", "unverifiable"]),
         codes: z.array(z.string()),
         failures: z.array(z.string()),
@@ -500,7 +500,7 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         ),
         first_broken_link: z.object({ record_sha256: z.string(), code: z.string(), detail: z.string() }).nullable(),
         note: z.string().nullable(),
-      },
+      }),
     },
     async ({ records, context }) => {
       let rows: JsonValue[];
@@ -533,18 +533,18 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
         "How a bernstein run maps onto a TRACE v0.2 Trust Record: one row per claim with the journal field it is " +
         "sourced from and the rule that derives it. Pass a run receipt to fill in the rows its embedded journal can " +
         "answer (subject, iat, model, data_class, policy digest, tool transcript) alongside the receipt's own verdict.",
-      inputSchema: {
+      inputSchema: z.object({
         receipt: z
           .union([z.string(), z.record(z.string(), z.unknown())])
           .optional()
           .describe("Optional run receipt: the file contents as a string, or the parsed object."),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         mapping: z.array(z.object({ claim: z.string(), source: z.string(), rule: z.string(), value: z.string().nullable() })),
         markdown: z.string(),
         verdict: verdictSchema.nullable(),
         receipt_sha256: z.string().nullable(),
-      },
+      }),
     },
     async ({ receipt }) => {
       const out = await explainTraceMapping(receipt);
@@ -558,10 +558,10 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
     {
       title: "List compliance presets",
       description: `The compliance presets bernstein ${BERNSTEIN_VERSION} ships, with the switches each one turns on.`,
-      outputSchema: {
+      outputSchema: z.object({
         bernstein_version: z.string(),
         presets: z.array(z.object({ name: z.string(), enabled: z.array(z.string()) })),
-      },
+      }),
     },
     async () =>
       reply({
@@ -581,12 +581,12 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
     {
       title: "Get a compliance preset",
       description: `Every field of one compliance preset as bernstein ${BERNSTEIN_VERSION} resolves it.`,
-      inputSchema: { name: z.enum(PRESET_NAMES as [string, ...string[]]) },
-      outputSchema: {
+      inputSchema: z.object({ name: z.enum(PRESET_NAMES as [string, ...string[]]) }),
+      outputSchema: z.object({
         bernstein_version: z.string(),
         name: z.string(),
         config: z.record(z.string(), z.unknown()),
-      },
+      }),
     },
     async ({ name }) => reply({ bernstein_version: BERNSTEIN_VERSION, name, config: PRESETS[name] }),
   );
@@ -596,10 +596,10 @@ export function registerTools(server: McpServer, opts: ServerOptions = { signer:
     {
       title: "List agent adapters",
       description: `The agent adapters bundled with bernstein ${BERNSTEIN_VERSION}: adapter name, the binary it drives, the module that implements it.`,
-      outputSchema: {
+      outputSchema: z.object({
         bernstein_version: z.string(),
         adapters: z.array(z.object({ name: z.string(), binary: z.string(), module: z.string() })),
-      },
+      }),
     },
     async () => reply({ bernstein_version: BERNSTEIN_VERSION, adapters: ADAPTERS }),
   );
