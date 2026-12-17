@@ -115,11 +115,14 @@ function describeRpc(value: unknown, log: RequestLog): void {
  * and version/header validation. Neither path creates a protocol session.
  */
 async function handleMcpPost(request: Request, signer: Signer | null, log: RequestLog): Promise<Response> {
+  // An unreadable modern request has no recoverable id. MCP 2026 uses an
+  // omitted id for that case; the legacy error envelope keeps id: null.
+  const unreadableId = request.headers.get("mcp-protocol-version") === "2026-07-28" ? undefined : null;
   const bodyResult = await readBodyWithLimit(request, MAX_BODY_BYTES);
   if (!bodyResult.ok) {
     return jsonResponse(
       jsonRpcError(
-        null,
+        unreadableId,
         JSON_RPC_REQUEST_TOO_LARGE,
         "Request body exceeds the 1 MB limit.",
       ),
@@ -136,7 +139,12 @@ async function handleMcpPost(request: Request, signer: Signer | null, log: Reque
     // The SDK itself would answer a bad body with -32700 and HTTP 200/400;
     // we pre-parse (for the size + depth guards) so we return the same
     // JSON-RPC shape ourselves rather than re-reading the body twice.
-    return jsonResponse(jsonRpcError(null, JSON_RPC_PARSE_ERROR, message), 200);
+    let id: string | number | null | undefined = unreadableId;
+    if (parsed.reason === "depth_exceeded" && !(await isLegacyRequest(request, parsed.value))) {
+      const value = parsed.value as { id?: unknown } | null;
+      id = value && (typeof value.id === "string" || (typeof value.id === "number" && Number.isFinite(value.id))) ? value.id : undefined;
+    }
+    return jsonResponse(jsonRpcError(id, JSON_RPC_PARSE_ERROR, message), 200);
   }
 
   describeRpc(parsed.value, log);

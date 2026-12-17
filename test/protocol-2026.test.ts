@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index.js";
 import { receiptString } from "./helpers.js";
+import { MAX_BODY_BYTES } from "../src/limits.js";
 
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext;
 
@@ -41,6 +42,32 @@ async function modernCall(method: string, params: Record<string, unknown> = {}) 
 }
 
 describe("MCP 2026-07-28", () => {
+  it.each([
+    ["malformed JSON", "{", {}, 200],
+    ["oversized body", "{}", { "content-length": String(MAX_BODY_BYTES + 1) }, 413],
+  ])("omits an unreadable request id for %s", async (_label, body, extraHeaders, status) => {
+    const response = await worker.fetch(new Request("https://mcp.bernstein.run/mcp", {
+      method: "POST", body,
+      headers: { "content-type": "application/json", "mcp-protocol-version": "2026-07-28", ...extraHeaders },
+    }), {} as Env, ctx);
+    expect(response.status).toBe(status);
+    const result = await response.json() as any;
+    expect(result.jsonrpc).toBe("2.0");
+    expect(result.error.code).toBeTypeOf("number");
+    expect(result).not.toHaveProperty("id");
+  });
+
+  it("preserves a readable request id when rejecting excessive depth", async () => {
+    const deep = JSON.parse('{"nested":'.repeat(40) + 'null' + '}'.repeat(40));
+    const response = await worker.fetch(new Request("https://mcp.bernstein.run/mcp", {
+      method: "POST", headers: { "content-type": "application/json", "mcp-protocol-version": "2026-07-28" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 19, method: "tools/list", params: {
+        deep, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+      } }),
+    }), {} as Env, ctx);
+    expect(await response.json()).toMatchObject({ id: 19, error: { code: -32700 } });
+  });
+
   it("discovers the server without a legacy initialize handshake", async () => {
     const result = await modernCall("server/discover");
     expect(result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("bernstein");
