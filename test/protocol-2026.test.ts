@@ -31,6 +31,12 @@ async function modernCall(method: string, params: Record<string, unknown> = {}) 
   const body = await response.json() as any;
   expect(body.error).toBeUndefined();
   expect(body.id).toBe(7);
+  expect(body.result.resultType).toBe("complete");
+  if (method === "server/discover" || method === "tools/list") {
+    expect(body.result.ttlMs).toBeTypeOf("number");
+    expect(body.result.ttlMs).toBeGreaterThanOrEqual(0);
+    expect(["private", "public"]).toContain(body.result.cacheScope);
+  }
   return body.result;
 }
 
@@ -39,6 +45,7 @@ describe("MCP 2026-07-28", () => {
     const result = await modernCall("server/discover");
     expect(result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("bernstein");
     expect(result.capabilities.tools).toBeDefined();
+    expect(result.supportedVersions).toContain("2026-07-28");
   });
 
   it("serves schemas and server identity on a standalone tools/list", async () => {
