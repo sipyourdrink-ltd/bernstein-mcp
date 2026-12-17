@@ -53,6 +53,7 @@ export async function renderHome(version: string): Promise<string> {
 <div class="grid">
   <section aria-labelledby="install-label">
     <p class="label" id="install-label">add it to your agent</p>
+    <p>We recommend Claude Code for setup. You can also use another MCP client that supports Streamable HTTP.</p>
     <div class="install">
       <div class="tabs" role="group" aria-label="installation command format">
         <button class="tab" type="button" data-k="claude" aria-pressed="true">claude code</button>
